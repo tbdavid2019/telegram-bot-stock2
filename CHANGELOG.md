@@ -2,6 +2,22 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.23.0] - 2026-11-17
+
+### 🔄 上游套件、API 端點與台股即時備援全面升級
+- **台股行情備援升級為 TWSE / TPEx 官方即時日 K (`tools/tw_stocker.py`)**：
+  - 因應上游 `voidful/tw_stocker` 倉庫自 2026-07-16 起轉為歷史封存不再日更，重構 `fetch_tw_stocker_df`：優先直連台灣證交所 (`STOCK_DAY`) 與櫃買中心新版 (`tradingStock`) JSON 端點取得近 3 個月即時日 K（`成交張數` 自動換算股數、民國日期轉 `Asia/Taipei` DatetimeIndex、`SingleFlight` 併發合併），僅於官方端點無法取得時降級讀取 `voidful/tw_stocker` 歷史 CSV 封存。
+- **888 Stock Quant 上游 v2.6.0 擴充整合 & TimesFM 3.0 對齊 (`tools/stockdata_quant.py`, `handlers/stock_cmds.py`)**：
+  - 對齊上游 `/api/v1/models` 實況，將系統提示詞、指令說明與文件之 TimesFM 版本全面升級為 **Google TimesFM 3.0**。
+  - 新增 **ADMM 投資組合權重最佳化 (`/optimize`, `/opt`)** 與 `get_optimize_weights_tool`（串接 `POST /api/v1/risk/optimize-weights`），並於 `/xray` 卡片加入一鍵跳轉按鈕。
+  - 擴充 `get_moirai_predictions_tool` 支援看跌榜 (`/api/v1/predictions/moirai/top-bearish`)；`get_broker_branch_trades` 同步回傳分點明細 (`/api/v1/market/broker/trades/{ticker}`) 與累計買賣超趨勢 (`/api/v1/market/broker/trend/{ticker}`)；`get_discovery_signals_tool` 整合 arXiv 前沿論文清單 (`/api/v1/discovery/papers`)。
+  - 新增 `get_stockdata_institutional_flow_tool`（`/api/v1/market/institutional/top` 與 `/{ticker}`）、`get_platform_stats_and_models_tool`（`/api/v1/stats/summary`、`/api/v1/models`、`/api/v1/market/calendar/status` 與 `holidays`）、`manage_watchlist_tool`（含 `/api/v1/watchlist/risk-xray` 與新增/刪除），以及 `manage_quant_alerts`（`/api/v1/alerts` 與 `STOCKDATA_API_KEY` 認證支援）。
+- **ToBid 政府標案 MCP 全 22 項工具覆蓋與認證支援 (`tools/tw_tenders.py`, `config.py`)**：
+  - 支援 `TOBID_API_TOKEN` / `TOBID_MCP_TOKEN` Bearer Token 認證與 SSE 回應解析；主動偵測 ToBid MCP 自 2026-10-29 起之 `【需要登入】` 回應並輸出清晰設定指引（取代過去靜默回傳查無資料）。
+  - 升級 `get_company_winning_tenders` 優先使用 `vendor_awards`；新增三大整合工具覆蓋剩餘 15 項上游能力：`get_tender_detail_intel`（`get_tender` / `likely_bidders` / `bid_strategy` / `price_analysis`）、`get_procurement_opportunities`（`hot_opportunities` / `public_reading` / `framework_contracts` / `subcontract_opportunities` / `asset_sales`）與 `get_procurement_committee_intel`（`evaluation_committee` / `committee_member` / `search_committee_members` / `unit_committee` / `vendor_committee`，附合議制聲明）。
+- **AI Hedge Fund API v2 全球清冊與代號解析 (`tools/ai_hedge_fund.py`, `handlers/ai_cmds.py`)**：
+  - `HedgeFundAPIClient` 新增 `resolve_stock`（`GET/POST /api/stock/resolve`）與 `get_registry_status`（`GET /api/stock/registry/status`），並整合至 `/ai2health` 健康回報。
+
 ## [2.22.0] - 2026-11-12
 
 ### 🚀 888 Stock Quant 上游全功能進階模組整合 (AI 產業鏈拓撲/三模型看漲/前沿論文雷達/組合風險X光片/歷史軌跡/模型計分卡/金絲雀健康/Podcast話題/自選股)

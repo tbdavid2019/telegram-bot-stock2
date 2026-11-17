@@ -1213,7 +1213,7 @@ async def resonance_picks_query(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def timesfm_predictions_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handler for /tfm or /timesfm: Google TimesFM 2.5 500M forecasts & Risk/Reward Ratios."""
+    """Handler for /tfm or /timesfm: Google TimesFM 3.0 forecasts & Risk/Reward Ratios."""
     msg = _get_target_message(update)
     if not msg:
         logger.warning("No message target in timesfm_predictions_query")
@@ -1226,7 +1226,7 @@ async def timesfm_predictions_query(update: Update, context: ContextTypes.DEFAUL
     from tools.stock import resolve_ticker
     ticker = None if is_mode or is_bear else resolve_ticker(raw_action)
     title_act = "看跌避險榜" if is_bear else "5日看漲榜"
-    processing_msg = await msg.reply_text(f"🧠 正在載入 Google TimesFM 2.5 500M 時序大模型【{title_act}】...")
+    processing_msg = await msg.reply_text(f"🧠 正在載入 Google TimesFM 3.0 時序大模型【{title_act}】...")
 
     try:
         loop = asyncio.get_running_loop()
@@ -1620,12 +1620,12 @@ async def portfolio_risk_xray_query(update: Update, context: ContextTypes.DEFAUL
 
         buttons = [
             [
-                {"text": "🛡️ 大盤風控與曝險", "callback_data": cache_prompt("/macro")},
+                {"text": "⚖️ ADMM 權重最佳化", "callback_data": cache_prompt(f"/optimize {','.join(tickers[:5])}")},
                 {"text": "📊 多股相關係數", "callback_data": cache_prompt(f"/corr {','.join(tickers[:3])}")},
             ],
             [
+                {"text": "🛡️ 大盤風控與曝險", "callback_data": cache_prompt("/macro")},
                 {"text": "👑 多模型共振選股", "callback_data": cache_prompt("/pick")},
-                {"text": "🏆 三模型看漲焦點", "callback_data": cache_prompt("/tribull")},
             ],
         ]
         reply_markup = build_inline_keyboard(buttons)
@@ -1836,5 +1836,63 @@ async def watchlist_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         await msg.reply_text(f"❌ 查詢自選股清單時發生錯誤：{str(e)}")
+
+
+async def optimize_weights_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handler for /optimize or /opt [ticker1,ticker2,...]: ADMM portfolio weight optimization."""
+    msg = _get_target_message(update)
+    if not msg:
+        logger.warning("No message target in optimize_weights_query")
+        return
+
+    raw_input = " ".join(context.args).strip() if context.args else ""
+    if not raw_input:
+        tickers = ["2330.TW", "NVDA", "2317.TW"]
+        notice_prefix = "💡 <i>(未指定標的，預設運算範例組合：<code>2330.TW, NVDA, 2317.TW</code>)</i>\n\n"
+    else:
+        split_raw = re.split(r"[,;\s]+", raw_input)
+        tickers = [t.strip().upper() for t in split_raw if t.strip()]
+        notice_prefix = ""
+
+    processing_msg = await msg.reply_text(f"⚖️ 正在計算【{', '.join(tickers)}】ADMM 非對稱換手率最佳化權重...")
+
+    try:
+        loop = asyncio.get_running_loop()
+        from tools.stockdata_quant import (
+            fetch_optimize_weights,
+            format_optimize_weights_markdown,
+        )
+
+        data = await loop.run_in_executor(None, fetch_optimize_weights, tickers, 60)
+        card_text = format_optimize_weights_markdown(data)
+        reply_text = f"{notice_prefix}{card_text}" if notice_prefix else card_text
+
+        buttons = [
+            [
+                {"text": "🩻 組合風險 X 光片", "callback_data": cache_prompt(f"/xray {','.join(tickers[:5])}")},
+                {"text": "📊 多股相關係數", "callback_data": cache_prompt(f"/corr {','.join(tickers[:3])}")},
+            ],
+            [
+                {"text": "🛡️ 大盤風控與曝險", "callback_data": cache_prompt("/macro")},
+                {"text": "⭐ 雲端自選股", "callback_data": cache_prompt("/watchlist")},
+            ],
+        ]
+        reply_markup = build_inline_keyboard(buttons)
+
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
+
+        await safe_reply_formatted(msg, reply_text, reply_markup=reply_markup)
+
+    except Exception as e:
+        logger.error(f"Optimize weights handler error: {e}")
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
+        await msg.reply_text(f"❌ 計算 ADMM 權重最佳化時發生錯誤：{str(e)}")
+
 
 

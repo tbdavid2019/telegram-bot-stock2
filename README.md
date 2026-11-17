@@ -94,18 +94,19 @@
 - **關鍵券商分點同步連動**：深度整合 `stockdata.david888.com`，在籌碼報告末端自動附帶 Top 3 買超主力分點與 Top 3 賣超分點進出張數。
 - **多執行緒與本地磁碟快取**：內建 `data/cache/institutional/` 磁碟快取與 `ThreadPoolExecutor` 平行擷取，毫秒級極速回傳。
 
-### 10. ⚡ 888 Stock Quant 智能量化平台深層整合 (`/pick` / `/macro` / `/tfm` / `/xt` / `/broker` / `/cal` / `/chain` / `/tribull` / `/discovery` / `/xray` / `/history` / `/canary` / `/podcast` / `/watchlist` 與自然語言工具)
+### 10. ⚡ 888 Stock Quant 智能量化平台深層整合 (`/pick` / `/macro` / `/tfm` / `/xt` / `/broker` / `/cal` / `/chain` / `/tribull` / `/discovery` / `/xray` / `/optimize` / `/history` / `/canary` / `/podcast` / `/watchlist` 與自然語言工具)
 - ⛓️ **AI 產業價值鏈拓撲圖譜 (`/chain [主題]` 或 `/industry [主題]`)**：以原生 `<pre><code>` 卡片展示 AI 核心主題（CPO光互連、CoWoS先進封裝、散熱液冷、AI晶片算力、伺服器ODM、機器人具身智能、HBM高頻寬記憶體與全產業鏈總覽）之上游、中游、下游核心標的（帶現價、漲跌%、雙模型共振標籤）與關鍵依賴關係 (`大客戶依賴`, `產業鏈`, `資本開支` 等)，附帶 8 鍵行內切換按鈕。
 - 🏆 **三模型同步看漲共識焦點榜 (`/tribull` 或 `/tribullish`)**：展示 Google TimesFM ∩ Mistral Timestral-209M ∩ Salesforce MOIRAI-2 三大 AI 時序基礎大模型同步看多標的、目標價、各模型預期漲幅與籌碼估值。
-- 🛰️ **產業前沿學術突破與標的映射雷達 (`/discovery` 或 `/frontier`)**：解析 arXiv 前沿學術突破與技術瓶頸，精準映射至受惠台美股核心標的（含情感評分、催化劑摘要、美股錨點連動）。
+- 🛰️ **產業前沿學術突破與標的映射雷達 (`/discovery` 或 `/frontier`)**：解析 arXiv 前沿學術突破與技術瓶頸，精準映射至受惠台美股核心標的（含情感評分、催化劑摘要、美股錨點連動與最新論文清單）。
 - 🩻 **多市場投資組合風險 X 光片 (`/xray [代碼1,代碼2,...]` 或 `/risk`)**：計算多市場投資組合年化波動率、有效資產數 (Effective N)、各標的權重與歐拉波動貢獻 (Euler PCV%)、異常跳空事件 (Corporate Action / Jump) 警示與跨市場交易日曆/未避險匯率提示。
+- ⚖️ **ADMM 投資組合權重最佳化 (`/optimize [代碼1,代碼2,...]` 或 `/opt`)**：串接 StockData 純 NumPy ADMM 非對稱換手率凸優化引擎，計算各標的建議目標權重、現金保留水位與單邊預估換手率。
 - 📈 **個股歷史量化預測軌跡 (`/history [代碼]` 或 `/thist`)**：追蹤特定標的在歷史各交易日之時序大模型預測目標價、實際價格與三大法人籌碼連買連賣軌跡。
 - 🐤 **上游資料源金絲雀健康度探針 (`/canary`)**：即時監控 TWSE, TPEx, yfinance, Investing, Polymarket, BigGo, AnswerBook, arXiv 等 8 大資料源延遲 (ms) 與在線健康狀態。
 - 🎙️ **頂級財經與科技 Podcast 話題熱榜 (`/podcast` 或 `/pod`)**：統計熱門科技實體（OpenAI、Anthropic、Claude、輝達等）討論次數排行與最新單集 AI 繁中核心論點摘要與提及標的。
-- ⭐ **DuckDB 雲端自選股監控清單 (`/watchlist` 或 `/wl`)**：呈現使用者 DuckDB 自選股跨模型每日預測追蹤與潛力評估。
+- ⭐ **DuckDB 雲端自選股監控清單 (`/watchlist` 或 `/wl`)**：呈現使用者 DuckDB 自選股跨模型每日預測追蹤與潛力評估（支援自然語言管理與自選股風險 X 光片）。
 - 👑 **四維共振飆股雷達 (`/pick` 或 `/resonance`)**：四維指標共振（趨勢動能/籌碼法人/型態/波動）∩ 雙模型交集篩選（雙重機器學習模型）∩ 高風報比過濾，精選當前市場最強勢主升段標的與進出場點位。
 - 🛡️ **宏觀市場體制與部位建議 (`/macro` 或 `/regime`)**：即時市場週期狀態判定（Bullish Trend / High Volatility / Risk-Off），動態提供股票部位曝險指引（0%~100%），有效抵禦系統性下行風險。
-- 🧠 **Google TimesFM 2.5 500M 時間序列大模型預測 (`/tfm 股票代碼`)**：採用 Google 最新 500M 參數時間序列基礎大模型，計算未來目標價、預期漲幅、ATR 動態波動度、建議進場價、停損價與風報比 (R/R Ratio)。
+- 🧠 **Google TimesFM 3.0 時間序列大模型預測 (`/tfm 股票代碼`)**：採用 Google 最新 TimesFM 3.0 時間序列基礎大模型，計算未來目標價、預期漲幅、ATR 動態波動度、建議進場價、停損價與風報比 (R/R Ratio)。
 - 🔮 **Mistral Timestral-209M 時序大模型**：自回歸推論未來 5 日目標價，提供 P10、P50（中位數預期漲幅）與 P90 蒙地卡羅情境風控區間。
 - 🔮 **Salesforce MOIRAI-2 基礎時序大模型**：提供跨市場 5 日走勢預測與多空潛力標的排行。
 - 🎯 **多因子複合量化篩選 (Multi-Factor Screener)**：依據多空方向、指定模型組、PE 範圍、預期漲幅門檻、風報比、MA60 均線型態與法人連買條件自訂動態篩選。
@@ -189,7 +190,7 @@
 | `/pm` | 🔮 Polymarket 預測市場前瞻機率與總經政策定價 | `/pm fed`、`/pm recession` 或 `/pm ai` |
 | `/pick` | 👑 四維共振精選飆股雷達 (雙模型交集與高風報比) | `/pick` 或 `/resonance` |
 | `/macro` | 🛡️ 宏觀市場體制與建議投資部位曝險 (0%~100%) | `/macro` 或 `/regime` |
-| `/tfm` | 🧠 Google TimesFM 500M 時間序列深度預測與風報比；指定代碼時讀取該標的最新 TimesFM 預測 | `/tfm 2330.TW`、`/tfm NVDA` 或 `/tfm top` |
+| `/tfm` | 🧠 Google TimesFM 3.0 時間序列深度預測與風報比；指定代碼時讀取該標的最新 TimesFM 預測 | `/tfm 2330.TW`、`/tfm NVDA` 或 `/tfm top` |
 | `/xt` | 🗡️ 玄鐵重劍戰法突破回測均線選股 | `/xt` 或 `/xuantie` |
 | `/broker` | 🏢 台股關鍵券商分點進出明細 (Top 3 買賣超主力) | `/broker 2330.TW` 或 `/broker 3293.TWO` |
 | `/cal` | 📅 結構化全球財經與跨市場法說會日曆 (法說會/財報/宏觀/聯準會/商品) | `/cal`、`/cal earn`、`/cal macro`、`/cal fed` 或 `/cal commodities` |
@@ -197,6 +198,7 @@
 | `/tribull` / `/tribullish` | 🏆 三大時序大模型 (TimesFM ∩ Timestral ∩ MOIRAI) 同步看漲共識榜 | `/tribull` 或 `/tribullish` |
 | `/discovery` / `/frontier` | 🛰️ 產業前沿學術突破與標的映射雷達 (arXiv 最新技術瓶頸突破) | `/discovery` 或 `/frontier` |
 | `/xray` / `/risk` | 🩻 多市場投資組合風險 X 光片與歐拉風險貢獻 (Euler PCV%) | `/xray 2330.TW,NVDA,2317.TW` 或 `/risk` |
+| `/optimize` / `/opt` | ⚖️ ADMM 非對稱換手率投資組合權重最佳化配置 | `/optimize 2330.TW,NVDA,2317.TW` 或 `/opt` |
 | `/history` / `/thist` | 📈 個股歷史量化預測目標價與三大法人買賣超軌跡 | `/history 2330.TW` 或 `/thist NVDA` |
 | `/canary` | 🐤 8 大上游核心資料源金絲雀健康度與連線延遲監控 | `/canary` |
 | `/podcast` / `/pod` | 🎙️ 頂級財經與科技 Podcast 話題熱榜與最新單集 AI 摘要 | `/podcast` 或 `/pod` |
@@ -209,7 +211,7 @@
 | `/backtest` | 🧪 執行或續接 point-in-time 回測網格 | `/backtest trial-1 AAPL,2330.TW 2026-01-05 2026-01-30` |
 | `/backtest_status` | 📋 查詢已保存的回測結果 | `/backtest_status trial-1` |
 | `/ai2health` | 💓 查詢 AI Hedge Fund API v2 健康狀態 | `/ai2health` |
-| `/s` | 📈 查詢即時股價與日/週/月 K 線圖 (支援純代碼自動映射與 tw_stocker 備援) | `/s 2330.TW` 或 `/s 1476` 或 `/s TSLA` |
+| `/s` | 📈 查詢即時股價與日/週/月 K 線圖 (支援純代碼自動映射與 TWSE/TPEx 即時備援) | `/s 2330.TW` 或 `/s 1476` 或 `/s TSLA` |
 | `/p` | 🔮 Facebook Prophet 模型預測未來 5 天股價區間 (Markdown 表格 + 信賴帶圖表) | `/p META`、`/p 1476` 或 `/p 2330` |
 | `/sepa` | 📐 Minervini SEPA 8 項趨勢模板與 VCP 分析 | `/sepa TSLA` 或 `/sepa 1476` |
 | `/val` | 💰 五年 DCF 內在價值、WACC 與敏感度矩陣 | `/val AAPL` 或 `/val 1476` |
@@ -242,7 +244,7 @@
 | :--- | :--- | :--- |
 | 👑 **四維共振飆股雷達** | `/pick` 或 `/resonance` | 通過四維指標共振 ∩ 雙 ML 模型的強勢飆股、ATR 波動度、建議進場價、保護性停損價與風報比 (R/R)。 |
 | 🛡️ **宏觀市場體制與部位建議** | `/macro` 或 `/regime` | 目前市場體制狀態（Bullish / High Volatility / Risk-Off）、建議投資部位曝險比例（0%~100%）與避險指引。 |
-| 🧠 **Google TimesFM 500M 預測** | `/tfm 2330.TW` 或 `/tfm NVDA` | 該標的最新 TimesFM 預測目標價、預期漲幅與風報比；歷史時間支援 ISO／Unix 秒／Unix 毫秒／`YYYY/MM/DD` 與缺值安全排序；`/tfm top` 顯示排行榜。 |
+| 🧠 **Google TimesFM 3.0 預測** | `/tfm 2330.TW` 或 `/tfm NVDA` | 該標的最新 TimesFM 3.0 預測目標價、預期漲幅與風報比；歷史時間支援 ISO／Unix 秒／Unix 毫秒／`YYYY/MM/DD` 與缺值安全排序；`/tfm top` 顯示排行榜。 |
 | 🗡️ **玄鐵重劍突破拉回戰法** | `/xt` 或 `/xuantie` | 強勢突破後回測 MA60（季線）或 MA120（半年線）關鍵支撐的強勢選股清單。 |
 | 🏢 **台股關鍵券商分點追蹤** | `/broker 2330.TW` | 該檔股票當日 **Top 3 買超主力分點** 與 **Top 3 賣超分點** 的淨進出張數。 |
 | 🏢 **三大法人 + 券商分點聯動** | `/chip 2330.TW` | 外資/投信/自營商連買連賣數據，並**自動在報告末端附帶 Top 3 關鍵券商分點**。 |
@@ -301,11 +303,11 @@
 - **Telegram 訊息排版與三軌渲染防禦 (`tools/telegram_formatter.py`)**：導入「清洗 Markdown ➔ HTML 自動轉換 ➔ 純文字語法標籤過濾」三階梯容錯架構，自動消除清單星號未閉合 (`* **`)、下劃線轉義 (`\_`) 與空白異常，徹底杜絕 Telegram 實體解析崩潰與整篇降級為生硬純文字問題。
 - **文件識別與解析**：`Google Magika` (原生 1MB ONNX 本地 CPU 推論、Docker 內建模型、安全防護), `pypdf`, `openpyxl`, `xlrd`
 - **Agent 與工具鏈**：`LangGraph` (具備 `synthesizer_node` 兩階段收斂架構、3 天 72h Session TTL 記憶管理), `LangChain`
-- **市場數據與自動追版**：`yfinance` (自動 GitHub Actions 每日追版 CI/CD), `voidful/tw_stocker` (台股全市場日 K 高可用備援), `matplotlib`, `prophet`, `pandas`, `ta`
+- **市場數據與自動追版**：`yfinance` (自動 GitHub Actions 每日追版 CI/CD), TWSE `STOCK_DAY` / TPEx `tradingStock` 即時行情備援（搭配 `voidful/tw_stocker` 歷史封存備援）, `matplotlib`, `prophet`, `pandas`, `ta`
 - **時區與午夜邊界防禦 (Midnight Boundary Defense)**：全面導入 IANA 標準時區（`Asia/Taipei` 與 `America/New_York`）與 `tzdata`，修復 `yf.download` 跨日 exclusive 截斷、台股 15:30 盤前籌碼時間閘門與美股盤後財報 UTC 錯位，確保跨日臨界點零數據遺失與零無效請求。
 - **台股官方籌碼**：台灣證交所 (**TWSE T86 / MI_QFIIS**)、櫃買中心 (**TPEX 3itrade**)、`data/cache/institutional/` 磁碟快取
 - **量化與因子模型**：`voidful/us_fddk` (Fama-French 多因子模型、v25 Live Paper 資產配置基準)
-- **888 Stock Quant 核心運算引擎與 Stale 容災降級**：`https://stockdata.david888.com` (Google TimesFM 2.5 500M 基礎模型推論、四維共振飆股篩選、宏觀體制部位指引、玄鐵重劍均線回測、券商分點與結構化財經日曆)，全面配置 `SingleFlight` 併發收斂與 `get_stale()` 容災平滑降級，上游中斷時自動回傳最後已知有效數據。
+- **888 Stock Quant 核心運算引擎與 Stale 容災降級**：`https://stockdata.david888.com` (Google TimesFM 3.0 基礎模型推論、四維共振飆股篩選、宏觀體制部位指引、玄鐵重劍均線回測、ADMM 權重最佳化、三大法人時序與分點明細、結構化財經日曆)，全面配置 `SingleFlight` 併發收斂與 `get_stale()` 容災平滑降級，上游中斷時自動回傳最後已知有效數據。
 - **全架構離線生存與多級快取體系 (Data Resilience & Offline Fallbacks)**：
   1. **全球七大主流市場官方清冊全量整合 (`tools/stock.py`)（總量突破 32,050 檔）**：
      - **🇹🇼 台股清冊 (`data/tw_stock_registry.json`)**：內建 2,234 檔 TWSE/TPEx 官方股票清冊與中英文全名。
@@ -317,7 +319,7 @@
      - **🇪🇺 泛歐清冊 (`data/euronext_stock_registry.json`)**：內建 3,841 檔 Euronext 官方全市場產品目錄股票（涵蓋巴黎、阿姆斯特丹、布魯塞爾、里斯本、都柏林、米蘭、奧斯陸 7 大交易所），含歐洲藍籌別名（LVMH、愛馬仕、歐萊雅、道達爾、空中巴士、艾司摩爾歐股等）。
      - **台北跨日首查觸發更新 (Lazy On-Demand Refresh with Daily Gate)**：以每日 `00:00 (Asia/Taipei)` 為日界線，跨日後當天第一次有人查詢時才發動更新；當天後續查詢全域共用同一份 24h 快取；並發請求透過 `SingleFlight` 合併；若上游異常自動返回上一份資料並標註 `stale: true`。
   2. **三大法人籌碼 (`tools/tw_institutional.py`)**：日度持久化 JSON 落地至 `data/cache/institutional/`，同日請求零網路調用，網路中斷仍可讀取磁碟快取。
-  3. **行情數據雙軌容錯 (`tools/tw_stocker.py`)**：GitHub 全市場歷史資料庫雙軌備援，遇 Yahoo Finance 連線受阻或限流時秒級切換。
+  3. **行情數據雙軌容錯 (`tools/tw_stocker.py`)**：TWSE `STOCK_DAY` / TPEx `tradingStock` 即時官方日 K 優先備援，並保留 `voidful/tw_stocker` 歷史封存備援，遇 Yahoo Finance 連線受阻或限流時秒級切換。
   4. **新聞與情報 (`tools/news.py`)**：三節點容錯集群 (`2md.aiurl.tw` ➔ `2md.glsoft.ai` ➔ `create360.ai`) + Stale-While-Revalidate + Investing.com RSS / Yahoo Finance 備援。
   5. **預測市場機率 (`tools/polymarket.py`)**：2MD 代理集群穿透台灣 ISP DNS 阻斷 + `SingleFlight` + 5 分鐘 TTLCache 本機快取。
   6. **主力籌碼與市場情緒 (`tools/market_intel.py`)**：13F (2h)、Form 4 (30m)、空頭擠壓 (20m) 分級快取 + `SingleFlight` 併發合併。
@@ -363,9 +365,11 @@ WIKI_BASE_URL=https://wiki.david888.com
 
 # 888 Stock Quant 量化平台端點 (選填，預設為 https://stockdata.david888.com)
 STOCKDATA_BASE_URL=https://stockdata.david888.com
+# STOCKDATA_API_KEY=your_stockdata_api_key
 
-# ToBid 台灣政府標案 MCP 端點 (選填，預設為 https://api.tobid.tw/mcp)
+# ToBid 台灣政府標案 MCP 端點 (選填，自 2026-10-29 起需設 TOBID_API_TOKEN)
 TOBID_MCP_URL=https://api.tobid.tw/mcp
+# TOBID_API_TOKEN=your_tobid_bearer_token
 
 # 主對話助理 (第一順位: Gemini Flash 3.8，備援 Fallback: Groq)
 LLM_API_KEY=sk-magpie-key-7cdba5f5ff990d6b59ccd29f6b5d5523d8e54f63a35f9864

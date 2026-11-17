@@ -3,10 +3,12 @@
 Integrates:
 - Macro Risk Regime & Exposure recommendations (0% ~ 100%)
 - Triple & Quadruple Resonance stock screening (Xuantie ∩ Institutions ∩ LSTM ∩ TimesFM)
-- Google TimesFM 2.5 Foundational Time-Series model predictions & Risk/Reward Ratios
+- Google TimesFM 3.0 Foundational Time-Series model predictions & Risk/Reward Ratios
 - Xuantie Heavy Sword MA60/120 pullback swing trading signals
-- Taiwan Stock Key Broker Branches (主力分點買賣超與集中度)
-- Structural Calendars (US Major Earnings, Global Macro CPI/NFP, CME FedWatch, Commodities)
+- Taiwan Stock Key Broker Branches (主力分點買賣超、趨勢時序與明細)
+- Institutional Flow rankings & per-ticker flows (三大法人買賣超排行與歷史時序)
+- Portfolio Risk X-Ray, ADMM Weight Optimization, Watchlist CRUD & Quant Alerts
+- Structural Calendars (US Major Earnings, Global Macro CPI/NFP, CME FedWatch, Commodities, Holidays)
 
 Protected with SingleFlight and TTLCache for multi-user high-concurrency Telegram operations.
 """
@@ -20,10 +22,11 @@ import math
 import re
 from datetime import datetime, timezone
 from urllib.parse import quote, urlparse, parse_qs
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+import config
 from config import STOCKDATA_BASE_URL
 from tools.cache_util import TTLCache, SingleFlight
 from tools.telegram_formatter import format_card
@@ -48,21 +51,56 @@ _calendar_cache = TTLCache(default_ttl=900.0, max_size=50)    # 15 min
 _sd_singleflight = SingleFlight()
 
 REQUEST_TIMEOUT = 10.0
-USER_AGENT = "telegram-bot-stock2/2.22 (888 Stock Quant Client)"
+USER_AGENT = "telegram-bot-stock2/2.23 (888 Stock Quant Client)"
+
+
+def _build_stockdata_headers(include_content_type: bool = False) -> Dict[str, str]:
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if include_content_type:
+        headers["Content-Type"] = "application/json"
+    api_key = getattr(config, "STOCKDATA_API_KEY", None)
+    if api_key:
+        headers["X-API-Key"] = api_key
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
+
+
+def _request_json(
+    method: str,
+    endpoint_path: str,
+    params: Optional[Dict[str, Any]] = None,
+    json_body: Optional[Any] = None,
+) -> Tuple[int, Optional[Any]]:
+    """Execute HTTP request against stockdata.david888.com and return (status_code, json_payload)."""
+    url = f"{STOCKDATA_BASE_URL.rstrip('/')}/{endpoint_path.lstrip('/')}"
+    headers = _build_stockdata_headers(include_content_type=json_body is not None)
+    try:
+        resp = requests.request(
+            method.upper(),
+            url,
+            params=params,
+            json=json_body,
+            headers=headers,
+            timeout=REQUEST_TIMEOUT,
+        )
+        if 200 <= resp.status_code < 300:
+            return resp.status_code, resp.json()
+        logger.warning(f"StockData API {method.upper()} {endpoint_path} returned {resp.status_code}")
+        return resp.status_code, None
+    except Exception as e:
+        logger.error(f"StockData API error for {method.upper()} {endpoint_path}: {e}")
+        return 0, None
 
 
 def _get_json(endpoint_path: str, params: Optional[Dict[str, Any]] = None) -> Optional[Any]:
     """Execute GET request against stockdata.david888.com."""
-    url = f"{STOCKDATA_BASE_URL.rstrip('/')}/{endpoint_path.lstrip('/')}"
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-    try:
-        resp = requests.get(url, params=params, headers=headers, timeout=REQUEST_TIMEOUT)
-        if resp.status_code == 200:
-            return resp.json()
-        logger.warning(f"StockData API {endpoint_path} returned {resp.status_code}")
-    except Exception as e:
-        logger.error(f"StockData API error for {endpoint_path}: {e}")
-    return None
+    _, data = _request_json("GET", endpoint_path, params=params)
+    return data
+
+
+def _post_json(endpoint_path: str, json_body: Optional[Any] = None, params: Optional[Dict[str, Any]] = None) -> Tuple[int, Optional[Any]]:
+    """Execute POST request against stockdata.david888.com."""
+    return _request_json("POST", endpoint_path, params=params, json_body=json_body)
 
 
 # ==========================================
@@ -756,7 +794,7 @@ def get_resonance_picks(index_name: str = "台灣50", limit: int = 8) -> Dict[st
 @tool
 def get_timesfm_predictions_tool(ticker_or_type: str = "bullish", limit: int = 8) -> Dict[str, Any]:
     """
-    Fetches Google Research TimesFM 2.5 500M foundational time-series model 5-day stock forecasts and Risk/Reward Ratios (RR >= 1.5).
+    Fetches Google Research TimesFM 3.0 foundational time-series model 5-day stock forecasts and Risk/Reward Ratios (RR >= 1.5).
     Provides P10 downside defensive stops, P50 median targets, and P90 upside profit targets.
     Use when users ask:
     - 'TimesFM 大模型預測排行榜'
@@ -801,19 +839,23 @@ def get_xuantie_pullback_picks(index_name: str = "台灣50", limit: int = 8) -> 
 @tool
 def get_broker_branch_trades(ticker: str, days: int = 20) -> Dict[str, Any]:
     """
-    Fetches the top 10 buyer and seller broker branches (如港商麥格理、美商高盛、富邦、國泰等分點明細) and accumulated shares for a Taiwan stock.
+    Fetches the top buyer and seller broker branches (如港商麥格理、美商高盛、富邦、國泰等分點明細), latest branch trades, and cumulative flow trend for a Taiwan stock.
     Use when users ask:
     - '台積電 2330 最近有哪些券商主力分點在買？'
-    - '查詢特定股票的關鍵券商營業部進出明細'
+    - '查詢特定股票的關鍵券商營業部進出明細與累計趨勢'
     - '主力分點籌碼集中度'
     """
     logger.info(f"=== [Tool] get_broker_branch_trades called for: {ticker} (days: {days}) ===")
     data = fetch_broker_summary(ticker, days)
+    trend = fetch_broker_trend(ticker)
+    trades = fetch_broker_trades(ticker, limit=10)
     summary = format_broker_summary_markdown(data)
     return {
         "ticker": ticker,
         "days": days,
         "data": data,
+        "trend": trend,
+        "recent_trades": trades,
         "formatted_summary": summary
     }
 
@@ -891,15 +933,24 @@ def fetch_timestral_predictions(action: str = "bullish", limit: int = 8, ticker:
     return _sd_singleflight.run(cache_key, _fetch)
 
 
-def fetch_moirai_predictions(limit: int = 8) -> List[Dict[str, Any]]:
-    """Fetch Salesforce MOIRAI-2 predictions."""
-    cache_key = f"moirai:{limit}"
+def fetch_moirai_predictions(direction_or_limit: str | int = "bullish", limit: int = 8) -> List[Dict[str, Any]]:
+    """Fetch Salesforce MOIRAI-2 predictions (bullish or bearish)."""
+    if isinstance(direction_or_limit, int):
+        direction = "bullish"
+        actual_limit = direction_or_limit
+    else:
+        raw_dir = str(direction_or_limit or "bullish").strip().lower()
+        direction = "bearish" if raw_dir in ("bear", "bearish", "看空", "看跌", "空") else "bullish"
+        actual_limit = limit
+
+    ep = "/api/v1/predictions/moirai/top-bearish" if direction == "bearish" else "/api/v1/predictions/moirai/top-bullish"
+    cache_key = f"moirai:{direction}:{actual_limit}"
     cached = _moirai_cache.get(cache_key)
     if cached is not None:
         return cached
 
     def _fetch():
-        res = _get_json("/api/v1/predictions/moirai/top-bullish", params={"limit": limit})
+        res = _get_json(ep, params={"limit": actual_limit})
         if res and res.get("success") and "data" in res:
             items = res["data"]
             _moirai_cache.set(cache_key, items)
@@ -1258,17 +1309,20 @@ def get_timestral_predictions_tool(ticker_or_type: str = "bullish", limit: int =
 
 
 @tool
-def get_moirai_predictions_tool(limit: int = 8) -> Dict[str, Any]:
+def get_moirai_predictions_tool(direction: str = "bullish", limit: int = 8) -> Dict[str, Any]:
     """
-    Fetches Salesforce MOIRAI-2 foundational time-series model 5-day stock forecast rankings and targets.
+    Fetches Salesforce MOIRAI-2 foundational time-series model 5-day stock forecast rankings and targets (bullish or bearish).
+    - direction: 'bullish' (看漲) or 'bearish' (看跌/避險)
     Use when users ask:
     - 'MOIRAI-2 時序模型推薦標的'
-    - 'Salesforce MOIRAI 大模型看漲清單'
+    - 'Salesforce MOIRAI 大模型看漲或看跌清單'
     """
-    logger.info(f"=== [Tool] get_moirai_predictions_tool called with limit: {limit} ===")
-    items = fetch_moirai_predictions(limit)
+    logger.info(f"=== [Tool] get_moirai_predictions_tool called (direction={direction}, limit={limit}) ===")
+    is_bear = str(direction or "bullish").strip().lower() in ("bear", "bearish", "看空", "看跌", "空")
+    items = fetch_moirai_predictions("bearish" if is_bear else "bullish", limit)
     return {
         "model": "Salesforce MOIRAI-2",
+        "direction": "bearish" if is_bear else "bullish",
         "count": len(items),
         "predictions": items
     }
@@ -1842,16 +1896,18 @@ def fetch_discovery_candidates(limit: int = 10) -> List[Dict[str, Any]]:
 
 
 def format_discovery_markdown(data: Any) -> str:
-    """Format discovery signals and candidates into Telegram HTML card."""
+    """Format discovery signals, candidates, and academic papers into Telegram HTML card."""
     signals: List[Dict[str, Any]] = []
     candidates: List[Dict[str, Any]] = []
+    papers: List[Dict[str, Any]] = []
 
     if isinstance(data, list):
         signals = data
     elif isinstance(data, dict):
         signals = data.get("signals") or []
         candidates = data.get("candidates") or []
-        if not signals and not candidates and "data" in data and isinstance(data["data"], list):
+        papers = data.get("papers") or []
+        if not signals and not candidates and not papers and "data" in data and isinstance(data["data"], list):
             sample = data["data"][:1]
             if sample and isinstance(sample[0], dict):
                 if "signal_id" in sample[0] or "detected_at" in sample[0]:
@@ -1859,7 +1915,7 @@ def format_discovery_markdown(data: Any) -> str:
                 else:
                     candidates = data["data"]
 
-    if not signals and not candidates:
+    if not signals and not candidates and not papers:
         return format_card("產業前沿雷達與學術瓶頸突破", "目前暫無前沿技術突破訊號或候選標的資料。", emoji="🛰️")
 
     lines = []
@@ -1903,6 +1959,17 @@ def format_discovery_markdown(data: Any) -> str:
                 lines.append(f"  催化: {catalyst[:50]}")
             if anchor:
                 lines.append(f"  美股錨點: {anchor}")
+
+    if papers:
+        lines.append("")
+        lines.append("[arXiv 最新收錄前沿論文]")
+        for p in papers[:3]:
+            if not isinstance(p, dict):
+                continue
+            pid = p.get("paper_id", "")
+            ptitle = str(p.get("title") or "")
+            if ptitle:
+                lines.append(f"• [{pid}] {ptitle[:65]}")
 
     pre_content = "\n".join(lines).strip()
     footer = "前沿學術論文與技術瓶頸映射；結合產業鏈 /chain 與即時快訊 /hot 交叉驗證。"
@@ -2409,7 +2476,7 @@ def get_tri_bullish_predictions_tool(limit: int = 8) -> Dict[str, Any]:
 @tool
 def get_discovery_signals_tool(limit: int = 6) -> Dict[str, Any]:
     """
-    Fetches technological bottleneck breakthroughs and academic paper discovery radar signals (arXiv frontier breakthroughs mapped to Taiwan and US listed equities).
+    Fetches technological bottleneck breakthroughs, academic papers, and discovery radar signals (arXiv frontier breakthroughs mapped to Taiwan and US listed equities).
     Use when users ask:
     - '最新學術論文突破映射受惠股票'
     - '產業前沿技術雷達與突破候選標的'
@@ -2418,12 +2485,15 @@ def get_discovery_signals_tool(limit: int = 6) -> Dict[str, Any]:
     logger.info(f"=== [Tool] get_discovery_signals_tool called with limit: {limit} ===")
     signals = fetch_discovery_signals(limit)
     candidates = fetch_discovery_candidates(limit)
-    summary = format_discovery_markdown({"signals": signals, "candidates": candidates})
+    papers = fetch_discovery_papers(min(limit, 5))
+    summary = format_discovery_markdown({"signals": signals, "candidates": candidates, "papers": papers})
     return {
         "signals_count": len(signals),
         "candidates_count": len(candidates),
+        "papers_count": len(papers),
         "signals": signals,
         "candidates": candidates,
+        "papers": papers,
         "formatted_summary": summary,
     }
 
@@ -2541,4 +2611,435 @@ def get_watchlist_tool() -> Dict[str, Any]:
         "watchlist_data": data,
         "formatted_summary": summary,
     }
+
+
+# ==========================================
+# 11. StockData v2.6.0 Extended Endpoints (Optimization, Institutional, Broker Trend, Papers, Calendar, Alerts)
+# ==========================================
+
+_inst_flow_cache = TTLCache(default_ttl=600.0, max_size=150)
+_perf_stocks_cache = TTLCache(default_ttl=900.0, max_size=100)
+_platform_stats_cache = TTLCache(default_ttl=600.0, max_size=20)
+_discovery_papers_cache = TTLCache(default_ttl=900.0, max_size=30)
+_optimize_cache = TTLCache(default_ttl=600.0, max_size=50)
+
+
+def fetch_discovery_papers(limit: int = 5) -> List[Dict[str, Any]]:
+    """Fetch academic frontier papers from /api/v1/discovery/papers."""
+    cache_key = f"discovery:papers:{limit}"
+    cached = _discovery_papers_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        res = _get_json("/api/v1/discovery/papers", params={"limit": limit})
+        if res and isinstance(res, dict) and isinstance(res.get("data"), list):
+            items = res["data"]
+            _discovery_papers_cache.set(cache_key, items)
+            return items
+        return _discovery_papers_cache.get_stale(cache_key) or []
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def fetch_discovery_history(limit: int = 7) -> List[Dict[str, Any]]:
+    """Fetch Discovery pipeline historical runs from /api/v1/discovery/history."""
+    res = _get_json("/api/v1/discovery/history", params={"limit": limit})
+    if res and isinstance(res, dict) and isinstance(res.get("data"), list):
+        return res["data"]
+    return []
+
+
+def fetch_broker_trades(ticker: str, limit: int = 15) -> List[Dict[str, Any]]:
+    """Fetch recent raw broker branch trades for a Taiwan ticker (/api/v1/market/broker/trades/{ticker})."""
+    clean_ticker = _normalize_quant_ticker(ticker)
+    if not clean_ticker.endswith((".TW", ".TWO")) and clean_ticker.isdigit():
+        clean_ticker += ".TW"
+    cache_key = f"broker_trades:{clean_ticker}:{limit}"
+    cached = _broker_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        res = _get_json(f"/api/v1/market/broker/trades/{quote(clean_ticker, safe='')}", params={"limit": limit})
+        if isinstance(res, list):
+            _broker_cache.set(cache_key, res)
+            return res
+        return _broker_cache.get_stale(cache_key) or []
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def fetch_broker_trend(ticker: str) -> Dict[str, Any]:
+    """Fetch cumulative broker branch net-flow trend series (/api/v1/market/broker/trend/{ticker})."""
+    clean_ticker = _normalize_quant_ticker(ticker)
+    if not clean_ticker.endswith((".TW", ".TWO")) and clean_ticker.isdigit():
+        clean_ticker += ".TW"
+    cache_key = f"broker_trend:{clean_ticker}"
+    cached = _broker_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        res = _get_json(f"/api/v1/market/broker/trend/{quote(clean_ticker, safe='')}")
+        if isinstance(res, dict) and "series" in res:
+            _broker_cache.set(cache_key, res)
+            return res
+        return _broker_cache.get_stale(cache_key) or {}
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def fetch_institutional_top(limit: int = 12) -> List[Dict[str, Any]]:
+    """Fetch Taiwan institutional top net-buy rankings (/api/v1/market/institutional/top)."""
+    cache_key = f"inst_top:{limit}"
+    cached = _inst_flow_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        res = _get_json("/api/v1/market/institutional/top", params={"limit": limit})
+        if isinstance(res, list):
+            _inst_flow_cache.set(cache_key, res)
+            return res
+        return _inst_flow_cache.get_stale(cache_key) or []
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def fetch_institutional_ticker_history(ticker: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """Fetch institutional buy/sell historical time-series for a Taiwan stock (/api/v1/market/institutional/{ticker})."""
+    clean_ticker = _normalize_quant_ticker(ticker)
+    if not clean_ticker.endswith((".TW", ".TWO")) and clean_ticker.isdigit():
+        clean_ticker += ".TW"
+    cache_key = f"inst_hist:{clean_ticker}:{limit}"
+    cached = _inst_flow_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        res = _get_json(f"/api/v1/market/institutional/{quote(clean_ticker, safe='')}", params={"limit": limit})
+        if isinstance(res, list):
+            _inst_flow_cache.set(cache_key, res)
+            return res
+        return _inst_flow_cache.get_stale(cache_key) or []
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def format_institutional_flow_markdown(items: List[Dict[str, Any]], ticker: Optional[str] = None) -> str:
+    """Format institutional rankings or ticker history into Telegram HTML card."""
+    title = f"{ticker} 三大法人歷史買賣超軌跡" if ticker else "台股三大法人買超排行榜 (StockData)"
+    if not items:
+        return format_card(title, "查無三大法人籌碼資料。", emoji="🏦")
+
+    lines: List[str] = []
+    if ticker:
+        for row in items[:10]:
+            if not isinstance(row, dict):
+                continue
+            dt = str(row.get("date") or "")[:10]
+            f_net = int(round((row.get("foreign_net") or 0) / 1000.0))
+            t_net = int(round((row.get("trust_net") or 0) / 1000.0))
+            d_net = int(round((row.get("dealer_net") or 0) / 1000.0))
+            tot = int(round((row.get("total_net") or 0) / 1000.0))
+            lines.append(f"{dt} | 合計 {tot:+,}張 (外{f_net:+,} 投{t_net:+,} 自{d_net:+,})")
+    else:
+        date_str = str(items[0].get("date") or "")[:10] if isinstance(items[0], dict) else ""
+        if date_str:
+            lines.append(f"交易日期: {date_str}")
+            lines.append("")
+        for i, row in enumerate(items[:10], 1):
+            if not isinstance(row, dict):
+                continue
+            tk = str(row.get("ticker") or row.get("raw_code") or "")
+            name = str(row.get("name") or "")
+            tot = int(round((row.get("total_net") or 0) / 1000.0))
+            f_net = int(round((row.get("foreign_net") or 0) / 1000.0))
+            t_net = int(round((row.get("trust_net") or 0) / 1000.0))
+            lines.append(f"[{i}] {tk} {name}: {tot:+,}張 (外資{f_net:+,} | 投信{t_net:+,})")
+
+    return format_card(
+        title=title,
+        pre_content="\n".join(lines).strip(),
+        emoji="🏦",
+        footer="單位：張（已由股數換算為千股張數）；資料來源 888 Stock Quant DuckDB。",
+    )
+
+
+def fetch_optimize_weights(tickers: List[str], window: int = 60) -> Dict[str, Any]:
+    """Compute ADMM asymmetric-turnover portfolio weights via POST /api/v1/risk/optimize-weights."""
+    clean_tickers = [t.strip().upper() for t in tickers if t and t.strip()]
+    if not clean_tickers:
+        return {}
+    cache_key = f"opt_weights:{','.join(sorted(clean_tickers))}:{window}"
+    cached = _optimize_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        status, res = _post_json("/api/v1/risk/optimize-weights", json_body={"tickers": clean_tickers, "window": window})
+        if status == 200 and isinstance(res, dict):
+            _optimize_cache.set(cache_key, res)
+            return res
+        return _optimize_cache.get_stale(cache_key) or {}
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def format_optimize_weights_markdown(data: Dict[str, Any]) -> str:
+    """Format ADMM portfolio weight optimization response into clean Telegram HTML card."""
+    if not data or not isinstance(data, dict) or data.get("status") not in ("ok", "success"):
+        return format_card("ADMM 投資組合權重最佳化", "無法取得權重最佳化結果，請確認標的代碼或稍後再試。", emoji="⚖️")
+
+    weights = data.get("optimal_weights") or data.get("weights") or {}
+    solver = data.get("solver_status") or "converged"
+    cash_w = float(data.get("cash_weight") or 0.0)
+    turnover = float(data.get("one_way_turnover") or data.get("turnover") or 0.0)
+    iters = data.get("iterations")
+
+    lines = [
+        f"求解狀態: {solver}" + (f" ({iters} 次疊代)" if iters is not None else ""),
+        f"建議現金保留水位: {cash_w:.1%}",
+        f"單邊預估換手率: {turnover:.2%}",
+        "",
+        "[建議資產目標權重]",
+    ]
+    if isinstance(weights, dict):
+        for tk, w in sorted(weights.items(), key=lambda kv: float(kv[1] or 0.0), reverse=True):
+            lines.append(f"• {tk}: {float(w or 0.0):.2%}")
+
+    return format_card(
+        title="ADMM 非對稱換手率權重最佳化",
+        pre_content="\n".join(lines),
+        emoji="⚖️",
+        footer="純 NumPy ADMM 凸優化模型；建議搭配 /xray 檢查歐拉波動風險貢獻。",
+    )
+
+
+def fetch_watchlist_risk_xray() -> Dict[str, Any]:
+    """Fetch portfolio risk X-ray for DuckDB cloud watchlist (/api/v1/watchlist/risk-xray)."""
+    res = _get_json("/api/v1/watchlist/risk-xray")
+    return res if isinstance(res, dict) else {}
+
+
+def manage_watchlist_item(action: str, ticker: str, tags: str = "") -> Dict[str, Any]:
+    """Add or delete a ticker in DuckDB cloud watchlist."""
+    clean_ticker = _normalize_quant_ticker(ticker)
+    act = str(action or "get").strip().lower()
+    if act in ("add", "post", "新增", "加入"):
+        payload: Dict[str, Any] = {"ticker": clean_ticker}
+        if tags:
+            payload["tags"] = tags
+        status, res = _post_json("/api/v1/watchlist", json_body=payload)
+        return {"status_code": status, "action": "add", "ticker": clean_ticker, "response": res}
+    if act in ("delete", "remove", "del", "移除", "刪除"):
+        status, res = _request_json("DELETE", f"/api/v1/watchlist/{quote(clean_ticker, safe='')}")
+        return {"status_code": status, "action": "delete", "ticker": clean_ticker, "response": res}
+    return fetch_watchlist()
+
+
+def fetch_market_calendar_status(market: str = "TW", ticker: Optional[str] = None) -> Dict[str, Any]:
+    """Fetch trading-day status from /api/v1/market/calendar/status."""
+    params: Dict[str, Any] = {"market": market.upper()}
+    if ticker:
+        params["ticker"] = _normalize_quant_ticker(ticker)
+    res = _get_json("/api/v1/market/calendar/status", params=params)
+    return res if isinstance(res, dict) else {}
+
+
+def fetch_market_holidays(market: str = "TW", limit: int = 10) -> List[Dict[str, Any]]:
+    """Fetch annual exchange holidays from /api/v1/market/calendar/holidays."""
+    res = _get_json("/api/v1/market/calendar/holidays", params={"market": market.upper(), "limit": limit})
+    return res if isinstance(res, list) else []
+
+
+def fetch_earnings_call_calendar(year: Optional[int] = None, month: Optional[int] = None, market: str = "ALL") -> Dict[str, Any]:
+    """Fetch monthly aggregated earnings call calendar (/api/v1/earnings-call/calendar)."""
+    params: Dict[str, Any] = {"market": market.upper()}
+    if year:
+        params["year"] = year
+    if month:
+        params["month"] = month
+    res = _get_json("/api/v1/earnings-call/calendar", params=params)
+    return res if isinstance(res, dict) else {}
+
+
+def fetch_stock_performance(ticker: Optional[str] = None, window: int = 60) -> Dict[str, Any]:
+    """Fetch historical forecast performance for one stock or top stocks."""
+    clean_ticker = _normalize_quant_ticker(ticker) if ticker else None
+    cache_key = f"perf_stock:{clean_ticker or 'ALL'}:{window}"
+    cached = _perf_stocks_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        if clean_ticker:
+            res = _get_json(f"/api/v1/performance/tickers/{quote(clean_ticker, safe='')}", params={"window": window})
+        else:
+            res = _get_json("/api/v1/performance/stocks", params={"window": window, "limit": 10})
+        if isinstance(res, dict):
+            _perf_stocks_cache.set(cache_key, res)
+            return res
+        return _perf_stocks_cache.get_stale(cache_key) or {}
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def fetch_platform_stats() -> Dict[str, Any]:
+    """Fetch DuckDB global stats (/api/v1/stats/summary) and active time-series models (/api/v1/models)."""
+    cache_key = "platform_stats"
+    cached = _platform_stats_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _fetch():
+        summary = _get_json("/api/v1/stats/summary") or {}
+        models = _get_json("/api/v1/models") or []
+        cal_status = _get_json("/api/v1/market/calendar/status", params={"market": "TW"}) or {}
+        data = {
+            "summary": summary if isinstance(summary, dict) else {},
+            "models": models if isinstance(models, list) else [],
+            "tw_calendar_status": cal_status if isinstance(cal_status, dict) else {},
+        }
+        if summary or models:
+            _platform_stats_cache.set(cache_key, data)
+            return data
+        return _platform_stats_cache.get_stale(cache_key) or data
+
+    return _sd_singleflight.run(cache_key, _fetch)
+
+
+def format_platform_stats_markdown(data: Dict[str, Any]) -> str:
+    """Format StockData DuckDB statistics and active model registry versions."""
+    summary = data.get("summary") or {}
+    models = data.get("models") or []
+    cal = data.get("tw_calendar_status") or {}
+    if not summary and not models:
+        return format_card("888 Stock Quant 平台與模型版本總覽", "暫無法取得平台統計資料。", emoji="📊")
+
+    lines = [
+        f"DuckDB 歷史預測總筆數: {int(summary.get('total_records') or 0):,}",
+        f"追蹤全球證券檔數: {int(summary.get('distinct_tickers') or 0):,}",
+        f"最新批次時間: {str(summary.get('latest_timestamp') or 'N/A')[:19]}",
+    ]
+    if cal:
+        lines.append(f"台股交易日狀態 ({cal.get('date', '')}): {cal.get('reason', '')}")
+    if models:
+        lines.append("")
+        lines.append("[註冊啟用時序基礎大模型]")
+        for m in models:
+            if not isinstance(m, dict):
+                continue
+            dname = m.get("display_name") or m.get("id")
+            ver = m.get("version") or ""
+            lines.append(f"• {dname} (v{ver})")
+
+    return format_card(
+        title="888 Stock Quant 平台統計與活躍模型清單",
+        pre_content="\n".join(lines),
+        emoji="📊",
+        footer="即時串接 stockdata.david888.com /api/v1/models 與 /api/v1/stats/summary。",
+    )
+
+
+def manage_quant_alerts(action: str = "list", ticker: Optional[str] = None, target_price: Optional[float] = None, alert_id: Optional[str] = None) -> Dict[str, Any]:
+    """Interact with /api/v1/alerts (requires STOCKDATA_API_KEY)."""
+    act = str(action or "list").strip().lower()
+    if act in ("create", "add", "post"):
+        body: Dict[str, Any] = {"ticker": _normalize_quant_ticker(ticker or "")}
+        if target_price is not None:
+            body["target_price"] = target_price
+        status, res = _post_json("/api/v1/alerts", json_body=body)
+    elif act == "check":
+        status, res = _post_json("/api/v1/alerts/check", json_body={})
+    elif act in ("delete", "remove") and alert_id:
+        status, res = _request_json("DELETE", f"/api/v1/alerts/{quote(str(alert_id), safe='')}")
+    else:
+        status, res = _request_json("GET", "/api/v1/alerts")
+
+    if status == 401:
+        return {
+            "success": False,
+            "auth_required": True,
+            "message": "StockData 價格警示端點 (/api/v1/alerts) 需要認證，請設定環境變數 STOCKDATA_API_KEY。",
+        }
+    return {"success": 200 <= status < 300, "status_code": status, "data": res}
+
+
+@tool
+def get_optimize_weights_tool(tickers: str, window: int = 60) -> Dict[str, Any]:
+    """
+    Computes optimal portfolio asset weights using StockData's ADMM asymmetric-turnover optimizer (/api/v1/risk/optimize-weights).
+    - tickers: comma-separated or space-separated ticker symbols (e.g. '2330.TW,NVDA,2317.TW')
+    - window: lookback trading days (default: 60)
+    Use when users ask:
+    - '幫我計算這幾檔股票的最佳投資組合權重比例'
+    - 'ADMM 投資組合權重配置最佳化'
+    """
+    logger.info(f"=== [Tool] get_optimize_weights_tool called for: {tickers} ===")
+    raw_list = re.split(r"[,;\s]+", (tickers or "").strip())
+    ticker_list = [t.strip().upper() for t in raw_list if t.strip()]
+    data = fetch_optimize_weights(ticker_list, window)
+    summary = format_optimize_weights_markdown(data)
+    return {
+        "tickers": ticker_list,
+        "window": window,
+        "optimization_data": data,
+        "formatted_summary": summary,
+    }
+
+
+@tool
+def get_stockdata_institutional_flow_tool(ticker_or_mode: str = "top", limit: int = 10) -> Dict[str, Any]:
+    """
+    Fetches Taiwan Stock institutional investors (外資/投信/自營商) top net-buy rankings OR historical institutional flow time-series for a single ticker from StockData DuckDB.
+    - ticker_or_mode: 'top' for market-wide institutional net-buy leaderboard, or a Taiwan ticker like '2330.TW' for historical daily flows.
+    """
+    logger.info(f"=== [Tool] get_stockdata_institutional_flow_tool called: {ticker_or_mode} ===")
+    arg = (ticker_or_mode or "top").strip()
+    if arg.lower() in ("top", "rank", "all", "排行", ""):
+        items = fetch_institutional_top(limit)
+        summary = format_institutional_flow_markdown(items, ticker=None)
+        return {"mode": "top", "count": len(items), "items": items, "formatted_summary": summary}
+    items = fetch_institutional_ticker_history(arg, limit)
+    summary = format_institutional_flow_markdown(items, ticker=arg)
+    return {"mode": "ticker", "ticker": arg, "count": len(items), "items": items, "formatted_summary": summary}
+
+
+@tool
+def get_platform_stats_and_models_tool() -> Dict[str, Any]:
+    """
+    Fetches 888 Stock Quant platform DuckDB statistics, active foundational model versions (TimesFM 3.0, Timestral-209M, MOIRAI-2), and Taiwan trading-day status.
+    Use when users ask:
+    - '目前量化平台追蹤幾檔股票？時序模型版本是什麼？'
+    - '今天台股有開盤嗎？什麼時候休市？'
+    """
+    logger.info("=== [Tool] get_platform_stats_and_models_tool called ===")
+    data = fetch_platform_stats()
+    holidays = fetch_market_holidays("TW", limit=6)
+    summary = format_platform_stats_markdown(data)
+    return {
+        "platform_stats": data,
+        "upcoming_tw_holidays": holidays,
+        "formatted_summary": summary,
+    }
+
+
+@tool
+def manage_watchlist_tool(action: str = "get", ticker: str = "", tags: str = "") -> Dict[str, Any]:
+    """
+    Manages the DuckDB cloud-synced watchlist or computes Watchlist Risk X-Ray:
+    - action: 'get' (list), 'xray' (watchlist risk xray), 'add' (requires ticker & optional STOCKDATA_API_KEY), 'delete' (requires ticker)
+    """
+    logger.info(f"=== [Tool] manage_watchlist_tool called: action={action}, ticker={ticker} ===")
+    act = (action or "get").strip().lower()
+    if act in ("xray", "risk"):
+        res = fetch_watchlist_risk_xray()
+        return {"action": "xray", "data": res}
+    if act in ("add", "post", "delete", "remove", "del") and ticker.strip():
+        return manage_watchlist_item(act, ticker.strip(), tags=tags)
+    data = fetch_watchlist()
+    return {"action": "get", "watchlist_data": data, "formatted_summary": format_watchlist_markdown(data)}
+
 

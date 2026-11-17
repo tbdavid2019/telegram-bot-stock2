@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import ssl
 import time
@@ -25,8 +26,10 @@ except ImportError:
         return fn
 
 try:
-    from config import TOBID_MCP_URL
+    import config as _config
+    TOBID_MCP_URL = getattr(_config, "TOBID_MCP_URL", "https://api.tobid.tw/mcp")
 except ImportError:
+    _config = None
     TOBID_MCP_URL = "https://api.tobid.tw/mcp"
 
 from tools.cache_util import SingleFlight, TTLCache
@@ -38,9 +41,9 @@ SSL_CONTEXT = ssl.create_default_context()
 
 # HTTP Headers
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Content-Type": "application/json",
-    "Accept": "application/json",
+    "Accept": "application/json, text/event-stream",
 }
 
 REST_HEADERS = {
@@ -115,6 +118,40 @@ def _format_currency(amount: Optional[float | int]) -> str:
     return f"{amount:,.0f} 元 NTD"
 
 
+def _get_tobid_token() -> Optional[str]:
+    """Read optional ToBid MCP Bearer token from config or environment."""
+    cfg_tok = getattr(_config, "TOBID_API_TOKEN", None) if _config else None
+    return cfg_tok or os.getenv("TOBID_API_TOKEN") or os.getenv("TOBID_MCP_TOKEN")
+
+
+def _is_auth_blocked(data: Any) -> bool:
+    """Return True if ToBid MCP response indicates OAuth/Bearer login is required."""
+    if not isinstance(data, dict):
+        return False
+    if data.get("_auth_required"):
+        return True
+    raw = str(data.get("raw_text") or "")
+    return "需要登入" in raw
+
+
+def _tobid_auth_notice(subject: str = "政府採購情報") -> str:
+    return (
+        f"⚠️ ToBid MCP 查詢【{subject}】目前需要帳號授權憑證。\n"
+        "上游 `api.tobid.tw/mcp` 自 2026-10-29 起改為 OAuth / Bearer Token 認證，"
+        "請於環境變數設定 `TOBID_API_TOKEN` 後即可啟用完整 22 項標案、對手、底價與評選委員情報。"
+    )
+
+
+def _parse_mcp_body(raw_body: str) -> Dict[str, Any]:
+    """Parse either standard JSON-RPC response or SSE data frame."""
+    stripped = raw_body.strip()
+    if stripped.startswith("event:") or "\ndata:" in stripped or stripped.startswith("data:"):
+        for line in stripped.splitlines():
+            if line.startswith("data:"):
+                return json.loads(line[5:].strip())
+    return json.loads(stripped)
+
+
 def _call_tobid_mcp(tool_name: str, arguments: Dict[str, Any], timeout: int = 10) -> Optional[Dict[str, Any]]:
     """Execute a tool call via the ToBid JSON-RPC 2.0 MCP endpoint."""
     payload = {
@@ -127,28 +164,45 @@ def _call_tobid_mcp(tool_name: str, arguments: Dict[str, Any], timeout: int = 10
         "id": int(time.time() * 1000),
     }
 
+    req_headers = dict(HEADERS)
+    token = _get_tobid_token()
+    if token:
+        req_headers["Authorization"] = f"Bearer {token}"
+
     try:
         data_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(TOBID_MCP_URL, data=data_bytes, headers=HEADERS, method="POST")
+        req = urllib.request.Request(TOBID_MCP_URL, data=data_bytes, headers=req_headers, method="POST")
         with urllib.request.urlopen(req, timeout=timeout, context=SSL_CONTEXT) as resp:
             raw_body = resp.read().decode("utf-8")
-            res_json = json.loads(raw_body)
+            res_json = _parse_mcp_body(raw_body)
             if "error" in res_json:
                 logger.warning(f"ToBid MCP returned error: {res_json['error']}")
                 return None
             result = res_json.get("result", {})
-            if result.get("isError"):
-                logger.warning(f"ToBid MCP returned tool execution error for {tool_name}: {result}")
-                return None
             content = result.get("content", [])
             if content and isinstance(content, list) and "text" in content[0]:
                 text = content[0]["text"]
+                if "需要登入" in text:
+                    logger.warning(f"ToBid MCP auth required for {tool_name}")
+                    return {"_auth_required": True, "raw_text": text}
+                if result.get("isError"):
+                    logger.warning(f"ToBid MCP returned tool execution error for {tool_name}: {result}")
+                    return None
                 try:
                     return json.loads(text)
                 except Exception:
                     logger.debug(f"ToBid MCP text is not JSON: {text[:200]}")
                     return {"raw_text": text}
+            if result.get("isError"):
+                logger.warning(f"ToBid MCP returned tool execution error for {tool_name}: {result}")
+                return None
             return result
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            logger.warning(f"ToBid MCP HTTP {e.code} auth required for {tool_name}")
+            return {"_auth_required": True, "raw_text": f"HTTP {e.code}"}
+        logger.warning(f"ToBid MCP HTTP error for {tool_name}: {e}")
+        return None
     except Exception as e:
         logger.warning(f"ToBid MCP request failed for {tool_name}: {e}")
         return None
@@ -261,6 +315,8 @@ def _fetch_vendor_full_profile(company_name: str, timeout: int = 15) -> Optional
 
     # 2. Fallback to MCP JSON-RPC
     mcp_data = _call_tobid_mcp("vendor_report", {"name": company_name}, timeout=timeout)
+    if _is_auth_blocked(mcp_data):
+        return mcp_data
     if mcp_data and isinstance(mcp_data, dict) and ("participations" in mcp_data or "wins" in mcp_data):
         return _normalize_vendor_data(mcp_data, company_name)
 
@@ -418,6 +474,8 @@ def get_company_procurement_rivals(ticker_or_company: str, limit: int = 12) -> s
 
     def _fetch_rivals() -> str:
         data = _fetch_vendor_full_profile(company_name, timeout=15)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(company_name)
         if not data:
             return f"⚠️ 目前查詢【{company_name}】公標案競爭對手情報時連線逾時或暫時無法取得數據，請稍後再試。"
 
@@ -504,6 +562,8 @@ def get_company_government_tenders(ticker_or_company: str) -> str:
 
     def _fetch_report() -> str:
         data = _fetch_vendor_full_profile(company_name, timeout=15)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(company_name)
         if not data:
             stale = _tender_cache.get_stale(cache_key)
             if stale:
@@ -666,6 +726,8 @@ def compare_procurement_vendors(company_a: str, company_b: str) -> str:
 
     def _fetch_compare() -> str:
         data = _call_tobid_mcp("compare_vendors", {"vendor_a": name_a, "vendor_b": name_b}, timeout=12)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(f"{name_a} vs {name_b}")
         if not data or not isinstance(data, dict):
             return f"⚠️ 目前比對【{name_a}】與【{name_b}】的公標案對戰紀錄時連線逾時或暫時無法取得數據，請稍後再試。"
 
@@ -731,6 +793,8 @@ def get_procurement_unit_report(unit_name: str) -> str:
 
     def _fetch_unit() -> str:
         data = _call_tobid_mcp("unit_report", {"unit": clean_unit}, timeout=12)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(clean_unit)
         if not data or not isinstance(data, dict) or "unit_name" not in data:
             return f"⚠️ 查無發包機關【{clean_unit}】的採購情報，或上游暫時無法取得數據。請確認機關全名（例如：台灣電力公司股份有限公司、國防部空軍司令部）。"
 
@@ -801,12 +865,27 @@ def get_company_winning_tenders(ticker_or_company: str, limit: int = 5) -> str:
         return cached
 
     def _fetch_winning() -> str:
-        data = _call_tobid_mcp("search_tenders", {"vendor": company_name, "kind": "award"}, timeout=12)
+        # Prefer dedicated vendor_awards MCP tool (includes exact award_amount & annual summary)
+        awards_data = _call_tobid_mcp("vendor_awards", {"name": company_name, "limit": clamped_limit}, timeout=12)
+        if _is_auth_blocked(awards_data):
+            return _tobid_auth_notice(company_name)
+        if isinstance(awards_data, dict) and (awards_data.get("awards") or awards_data.get("results")):
+            raw_list = awards_data.get("awards") or awards_data.get("results") or []
+            data = {
+                "total": awards_data.get("total", len(raw_list)),
+                "results": raw_list,
+            }
+        else:
+            data = _call_tobid_mcp("search_tenders", {"vendor": company_name, "kind": "award"}, timeout=12)
+            if _is_auth_blocked(data):
+                return _tobid_auth_notice(company_name)
         raw_data = None
         if not data or not isinstance(data, dict) or data.get("total", 0) == 0:
             # Fallback to search by keyword, but strictly verify that company name appears in winners
             search_kw = company_name.replace("股份有限公司", "").replace("科技", "").replace("工業", "").strip()[:4]
             raw_data = _call_tobid_mcp("search_tenders", {"q": search_kw, "kind": "award"}, timeout=10)
+            if _is_auth_blocked(raw_data):
+                return _tobid_auth_notice(company_name)
             if raw_data and isinstance(raw_data, dict):
                 filtered_results = [
                     r for r in raw_data.get("results", [])
@@ -881,6 +960,8 @@ def check_vendor_procurement_compliance(ticker_or_company: str) -> str:
 
     def _fetch_compliance() -> str:
         data = _call_tobid_mcp("vendor_compliance", {"name": company_name}, timeout=10)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(company_name)
         if data is None:
             stale = _compliance_cache.get_stale(cache_key)
             if stale:
@@ -1001,6 +1082,8 @@ def search_government_procurement_tenders(
             if clean_unit:
                 args["unit"] = clean_unit
             f_data = _call_tobid_mcp("procurement_forecast", args, timeout=12)
+            if _is_auth_blocked(f_data):
+                return _tobid_auth_notice(clean_q or clean_unit or "採購預告")
             f_failed = False
             if not f_data or not isinstance(f_data, dict) or (not f_data.get("items") and not filter_q):
                 # Fallback to include past if empty or initial failed
@@ -1058,6 +1141,8 @@ def search_government_procurement_tenders(
 
             t_data = _call_tobid_mcp("search_tenders", search_t_args, timeout=10)
             a_data = _call_tobid_mcp("search_tenders", search_a_args, timeout=10)
+            if _is_auth_blocked(t_data) or _is_auth_blocked(a_data):
+                return _tobid_auth_notice(clean_q or clean_unit or "標案檢索")
 
             t_failed = t_data is None or not isinstance(t_data, dict)
             a_failed = a_data is None or not isinstance(a_data, dict)
@@ -1140,6 +1225,8 @@ def search_government_procurement_tenders(
             search_args["unit_name"] = clean_unit
 
         data = _call_tobid_mcp("search_tenders", search_args, timeout=12)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(clean_q or clean_unit or "標案檢索")
         if not data or not isinstance(data, dict):
             stale = _tender_cache.get_stale(cache_key)
             if stale:
@@ -1193,4 +1280,238 @@ def search_government_procurement_tenders(
     result_text = _single_flight.run(cache_key, _execute_search)
     if not result_text.startswith("⚠️"):
         _tender_cache.set(cache_key, result_text)
+    return result_text
+
+
+@tool
+def get_tender_detail_intel(unit_id: str, job_number: str, include_strategy: bool = True) -> str:
+    """查詢單一政府標案完整歷程、開標實況（各家投標廠商標價與底價）、潛在投標對手推估、投標行情與底價區間分析。
+
+    整合 ToBid MCP 上游工具：`get_tender`、`likely_bidders`、`bid_strategy`、`price_analysis`。
+    Args:
+        unit_id: 機關代碼（可由 search_government_procurement_tenders 結果取得）。
+        job_number: 標案案號。
+        include_strategy: 是否一併查詢潛在對手、投標行情與底價區間分析（預設 True）。
+    """
+    u_id = (unit_id or "").strip()
+    j_no = (job_number or "").strip()
+    if not u_id or not j_no:
+        return "❌ 請同時提供機關代碼 (`unit_id`) 與標案案號 (`job_number`)。"
+
+    cache_key = f"tender_detail:{u_id}:{j_no}:{include_strategy}"
+    cached = _tender_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fetch_detail() -> str:
+        tender_data = _call_tobid_mcp("get_tender", {"unit_id": u_id, "job_number": j_no}, timeout=12)
+        if _is_auth_blocked(tender_data):
+            return _tobid_auth_notice(f"{u_id}/{j_no}")
+        if not tender_data or not isinstance(tender_data, dict):
+            return f"⚠️ 查無標案 `{u_id} / {j_no}` 的詳細歷程，或上游暫時無法連線。"
+
+        title = tender_data.get("title") or tender_data.get("case_name") or j_no
+        unit_name = tender_data.get("unit_name") or u_id
+        budget = _format_currency(tender_data.get("budget", 0))
+        award_amt = _format_currency(tender_data.get("award_amount", 0))
+        lines = [
+            f"📋 **【{title}】單一標案深度歷程與行情情報**",
+            f"• 機關：`{unit_name}` (`{u_id}`) | 案號：`{j_no}`",
+            f"• 招標預算：**{budget}** | 決標金額：**{award_amt}**",
+        ]
+
+        bidders = tender_data.get("bidders") or tender_data.get("opening_details") or []
+        if isinstance(bidders, list) and bidders:
+            lines.append("")
+            lines.append("🏷️ **開標實況（各投標廠商與標價）：**")
+            for b in bidders[:8]:
+                if isinstance(b, dict):
+                    b_name = b.get("name") or b.get("vendor_name") or "投標廠商"
+                    b_price = _format_currency(b.get("bid_amount") or b.get("price") or 0)
+                    b_reason = b.get("reason") or b.get("status") or ""
+                    lines.append(f"  • {b_name}：`{b_price}` {b_reason}")
+
+        if include_strategy:
+            for sub_tool, label in (
+                ("likely_bidders", "🎯 潛在投標對手推估（依過去3年公開紀錄，非領標名單）"),
+                ("bid_strategy", "📊 同類案投標行情與對手習慣"),
+                ("price_analysis", "💰 歷史決標/預算比與底價分析"),
+            ):
+                sub_res = _call_tobid_mcp(sub_tool, {"unit_id": u_id, "job_number": j_no}, timeout=10)
+                if sub_res and isinstance(sub_res, dict) and not _is_auth_blocked(sub_res):
+                    snippet = json.dumps(sub_res, ensure_ascii=False)[:420]
+                    lines.append("")
+                    lines.append(f"**{label}：**")
+                    lines.append(f"`{snippet}`")
+
+        lines.append("")
+        lines.append(f"🔗 [前往 ToBid 查看案件詳情](https://tobid.tw/?case={u_id}|{j_no})")
+        return "\n".join(lines)
+
+    result_text = _single_flight.run(cache_key, _fetch_detail)
+    if not result_text.startswith("⚠️"):
+        _tender_cache.set(cache_key, result_text)
+    return result_text
+
+
+@tool
+def get_procurement_opportunities(
+    mode: str = "hot",
+    query: str = "",
+    kind: str = "sell",
+    region: str = "",
+    limit: int = 8,
+) -> str:
+    """探索台灣政府採購延伸商機與衍生標案（流標急包、公開閱覽草案、共同供應契約、大廠分包機會、財物變賣/國產署土地標售標租）。
+
+    整合 ToBid MCP 上游工具：`hot_opportunities`、`public_reading`、`framework_contracts`、`subcontract_opportunities`、`asset_sales`。
+    Args:
+        mode: 查詢模式：
+            - 'hot': 反覆流標至今未決標急包機會 (hot_opportunities)
+            - 'reading': 公開閱覽徵求廠商意見草案 (public_reading)
+            - 'framework': 共同供應契約公告與品項 (framework_contracts)
+            - 'subcontract': 大型企業得標後預估分包予中小企業機會 (subcontract_opportunities)
+            - 'asset': 公家財物變賣(sell)/出租(rent)或國產署標租(nps_rent)/標售(nps_sale) (asset_sales)
+        query: 關鍵字（可空白）。
+        kind: 僅 mode='asset' 時使用 ('sell', 'rent', 'nps_rent', 'nps_sale')，或 mode='framework' 時可填 'awards'/'catalog'/'series'。
+        region: 縣市篩選（如 台北市、高雄市）。
+        limit: 回傳筆數限制（預設 8，上限 20）。
+    """
+    clean_mode = (mode or "hot").strip().lower()
+    clean_q = (query or "").strip()
+    clamped_limit = max(1, min(int(limit), 20))
+    cache_key = f"proc_opp:{clean_mode}:{clean_q}:{kind}:{region}:{clamped_limit}"
+
+    cached = _tender_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fetch_opp() -> str:
+        if clean_mode in ("reading", "public_reading", "公開閱覽"):
+            mcp_name = "public_reading"
+            args: Dict[str, Any] = {"q": clean_q, "limit": clamped_limit}
+            title = "📑 政府採購公開閱覽（招標草案意見徵求）"
+        elif clean_mode in ("framework", "framework_contracts", "共契", "共同供應契約"):
+            mcp_name = "framework_contracts"
+            f_mode = kind if kind in ("awards", "catalog", "series") else "awards"
+            args = {"q": clean_q, "mode": f_mode, "limit": clamped_limit}
+            title = f"📦 共同供應契約情報 ({f_mode})"
+        elif clean_mode in ("subcontract", "subcontract_opportunities", "分包"):
+            mcp_name = "subcontract_opportunities"
+            args = {"q": clean_q, "region": region, "limit": clamped_limit}
+            title = "🤝 大型標案分包予中小企業商機"
+        elif clean_mode in ("asset", "asset_sales", "變賣", "標售", "標租"):
+            mcp_name = "asset_sales"
+            a_kind = kind if kind in ("sell", "rent", "nps_rent", "nps_sale") else "sell"
+            args = {"q": clean_q, "kind": a_kind, "open_only": True, "limit": clamped_limit}
+            title = f"🏷️ 公家財物變賣／出租／國產署標售標租 ({a_kind})"
+        else:
+            mcp_name = "hot_opportunities"
+            args = {}
+            title = "🔥 反覆流標商機（競爭者少、機關急發包）"
+
+        data = _call_tobid_mcp(mcp_name, args, timeout=12)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(title)
+        if not data or not isinstance(data, dict):
+            return f"⚠️ 查詢【{title}】時連線逾時或上游暫時無法取得數據。"
+
+        items = data.get("items") or data.get("results") or data.get("cases") or []
+        if not isinstance(items, list) or not items:
+            raw_txt = data.get("raw_text")
+            if raw_txt:
+                return f"**{title}**\n\n{raw_txt[:1500]}"
+            return f"ℹ️ 目前查無符合條件的【{title}】紀錄。"
+
+        lines = [f"**{title}（取得 {len(items)} 筆）**", ""]
+        for idx, item in enumerate(items[:clamped_limit], 1):
+            if not isinstance(item, dict):
+                continue
+            i_title = item.get("title") or item.get("name") or item.get("item_name") or "案件"
+            i_unit = item.get("unit_name") or item.get("unit") or item.get("vendor") or ""
+            amt = item.get("budget") or item.get("award_amount") or item.get("subcontract_amount") or item.get("price") or 0
+            amt_str = f" | 金額：{_format_currency(amt)}" if amt else ""
+            lines.append(f"{idx}. **{i_title}**" + (f" ({i_unit})" if i_unit else "") + amt_str)
+
+        lines.append("")
+        lines.append("🔗 [前往 ToBid 平台查看更多商機](https://tobid.tw/)")
+        return "\n".join(lines)
+
+    result_text = _single_flight.run(cache_key, _fetch_opp)
+    if not result_text.startswith("⚠️"):
+        _tender_cache.set(cache_key, result_text)
+    return result_text
+
+
+@tool
+def get_procurement_committee_intel(
+    mode: str = "vendor",
+    query: str = "",
+    unit_id: str = "",
+    job_number: str = "",
+) -> str:
+    """查詢台灣政府採購評選委員情報（單案評選委員、委員個人評選紀錄、搜尋委員、機關常聘委員、廠商常遇評選委員）。
+
+    整合 ToBid MCP 上游工具：`evaluation_committee`、`committee_member`、`search_committee_members`、`unit_committee`、`vendor_committee`。
+    Args:
+        mode: 查詢模式：
+            - 'vendor': 廠商最常遇到的評選委員 (vendor_committee，query 填廠商名或股號)
+            - 'unit': 機關常找的評選委員與前5大集中度 (unit_committee，unit_id 填機關代碼或 query 填機關)
+            - 'case': 單一標案公開之評選委員名單 (evaluation_committee，需 unit_id 與 job_number)
+            - 'member': 單一委員個人歷年評選紀錄 (committee_member，query 填委員完整姓名)
+            - 'search': 依姓名/現職/機關搜尋評選委員 (search_committee_members，query 填關鍵字)
+        query: 廠商名/股號、委員姓名或搜尋關鍵字。
+        unit_id: 機關代碼。
+        job_number: 標案案號。
+    """
+    clean_mode = (mode or "vendor").strip().lower()
+    clean_q = (query or "").strip()
+    cache_key = f"proc_comm:{clean_mode}:{clean_q}:{unit_id}:{job_number}"
+
+    cached = _unit_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fetch_comm() -> str:
+        if clean_mode in ("case", "evaluation_committee"):
+            mcp_name = "evaluation_committee"
+            args: Dict[str, Any] = {"unit_id": unit_id.strip(), "job_number": job_number.strip()}
+            title = f"🏛️ 標案評選委員名單 ({unit_id}/{job_number})"
+        elif clean_mode in ("member", "committee_member"):
+            mcp_name = "committee_member"
+            args = {"name": clean_q}
+            title = f"👤 採購評選委員個人紀錄 ({clean_q})"
+        elif clean_mode in ("search", "search_committee_members"):
+            mcp_name = "search_committee_members"
+            args = {"q": clean_q}
+            title = f"🔍 採購評選委員搜尋 ({clean_q})"
+        elif clean_mode in ("unit", "unit_committee"):
+            mcp_name = "unit_committee"
+            target_unit = unit_id.strip() or clean_q
+            args = {"unit": target_unit}
+            title = f"🏢 機關常找評選委員分析 ({target_unit})"
+        else:
+            mcp_name = "vendor_committee"
+            vendor_name = resolve_company_name(clean_q)
+            args = {"name": vendor_name}
+            title = f"📋 廠商常遇評選委員統計 ({vendor_name})"
+
+        data = _call_tobid_mcp(mcp_name, args, timeout=12)
+        if _is_auth_blocked(data):
+            return _tobid_auth_notice(title)
+        if not data or not isinstance(data, dict):
+            return f"⚠️ 查詢【{title}】時連線逾時或上游暫時無法取得數據。"
+
+        lines = [
+            f"**{title}**",
+            "",
+            f"```json\n{json.dumps(data, ensure_ascii=False, indent=2)[:2800]}\n```",
+            "",
+            "⚖️ *合議制聲明：政府採購評選採合議制多數決，以上統計僅反映公開歷史紀錄之統計次數與集中度，不應推論特定委員與廠商間之個別關係。*",
+        ]
+        return "\n".join(lines)
+
+    result_text = _single_flight.run(cache_key, _fetch_comm)
+    if not result_text.startswith("⚠️"):
+        _unit_cache.set(cache_key, result_text)
     return result_text

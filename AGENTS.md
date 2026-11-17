@@ -32,8 +32,8 @@ telegram-bot-stock2/
 │   ├── market_intel.py       # Smart money & sentiment: 13F, Form 4, short squeeze, retail sentiment
 │   ├── transmission.py       # Transmission chain & DeepEar signals: analyze_market_transmission_chain
 │   ├── polymarket.py         # Polymarket Gamma/CLOB crowd odds & macro predictions via 2MD
-│   ├── stockdata_quant.py    # 888 Stock Quant Platform: resonance picks, TimesFM 2.5, macro regime, broker trades, calendar
-│   ├── tw_stocker.py         # Taiwan stock full history DB loader & yfinance fallback (voidful/tw_stocker)
+│   ├── stockdata_quant.py    # 888 Stock Quant Platform: resonance picks, TimesFM 3.0, macro regime, ADMM optimize, broker/inst, calendar
+│   ├── tw_stocker.py         # Live TWSE STOCK_DAY / TPEx tradingStock OHLCV fallback + voidful/tw_stocker archive fallback
 │   ├── tw_institutional.py   # TWSE/TPEX institutional investors (T86/QFIIS/3itrade) official chip tracker
 │   ├── tw_tenders.py         # Taiwan government procurement tenders & Article 101 compliance via ToBid MCP
 │   ├── us_fddk.py            # Fama-French multi-factor analysis & ETF live paper benchmarks (voidful/us_fddk)
@@ -173,17 +173,20 @@ telegram-bot-stock2/
   - Never provide order-execution, betting, or account-binding features. Always attach the disclaimer.
 
 ### 10. 🏛️ ToBid Taiwan Government Procurement & Competitor Intelligence Standards
-- **Keyless Public MCP & REST Hybrid Architecture**:
-  - MCP JSON-RPC 2.0 endpoint: `https://api.tobid.tw/mcp` (configurable via `TOBID_MCP_URL`).
+- **Authenticated MCP & REST Hybrid Architecture**:
+  - MCP JSON-RPC 2.0 endpoint: `https://api.tobid.tw/mcp` (configurable via `TOBID_MCP_URL`, optional Bearer token via `TOBID_API_TOKEN` / `TOBID_MCP_TOKEN` required by ToBid since 2026-10-29).
   - Web dataset profile endpoint: `https://api.tobid.tw/api/vendor_report?name={name}` with `Referer: https://tobid.tw/` as primary, MCP `vendor_report` as fallback.
 - **Dedicated Tools Portfolio (`tools/tw_tenders.py`)**:
   - `get_company_government_tenders`: Comprehensive dossier (total contract value, win rates, sole-bid rates, bottom-price reserve margins, category distribution, core products, top 8 client agencies, top 5 rivals).
   - `get_company_procurement_rivals`: Full competitor ranking table, head-to-head encounters, wins/losses, relative win rates (`win_rate_vs %`), competitive battle evaluation tags (🔴 弱勢, 🟡 均勢, 🟢 優勢), and recent loss bidding prices.
   - `compare_procurement_vendors`: Head-to-head duel between two vendors/tickers (match count, wins, relative win rates calculated from total awarded wins, dominance evaluation).
   - `get_procurement_unit_report`: Agency procurement intelligence (volume, fail rates, sole bidder rates, concentration, top contractor rankings, seasonal peak months).
-  - `get_company_winning_tenders`: Explicit list of latest won public contracts with case links.
+  - `get_company_winning_tenders`: Explicit list of latest won public contracts with case links (`vendor_awards` primary + `search_tenders` fallback).
   - `search_government_procurement_tenders`: Broad tender exploration (`tender`, `award`, `forecast`, `all`), including 1~3 month forward procurement forecast (`procurement_forecast`).
   - `check_vendor_procurement_compliance`: Government Procurement Act Article 101 debarment status & blacklist risk auditing.
+  - `get_tender_detail_intel`: Single-tender full lifecycle, opening bids, likely bidders, bid strategy, and price/reserve analysis (`get_tender`, `likely_bidders`, `bid_strategy`, `price_analysis`).
+  - `get_procurement_opportunities`: Hot repeated-fail opportunities, public reading drafts, framework contracts, SME subcontract opportunities, and government asset/land sales (`hot_opportunities`, `public_reading`, `framework_contracts`, `subcontract_opportunities`, `asset_sales`).
+  - `get_procurement_committee_intel`: Procurement evaluation committee intelligence (`evaluation_committee`, `committee_member`, `search_committee_members`, `unit_committee`, `vendor_committee`).
 - **Entity Resolution**:
   - Auto-resolves stock codes and aliases (`2634` -> 漢翔, `3703` -> 大陸工程股份有限公司, etc.) and falls back to ToBid `find_entity`.
 - **Anti-Thundering-Herd & Caching**:
@@ -209,8 +212,10 @@ telegram-bot-stock2/
 | `TWOMD_BACKUP1_URL` | ❌ | `https://2md.glsoft.ai` | Backup 1 2MD search endpoint |
 | `TWOMD_BACKUP2_URL` | ❌ | `https://create360.ai` | Backup 2 2MD search endpoint |
 | `WIKI_BASE_URL` | ❌ | `https://wiki.david888.com` | Base URL for David888 Wiki Publisher |
-| `STOCKDATA_BASE_URL` | ❌ | `https://stockdata.david888.com` | Base URL for 888 Stock Quant Platform (TimesFM, resonance, regime) |
+| `STOCKDATA_BASE_URL` | ❌ | `https://stockdata.david888.com` | Base URL for 888 Stock Quant Platform (TimesFM 3.0, resonance, regime) |
+| `STOCKDATA_API_KEY` | ❌ | - | Optional API Key for authenticated StockData endpoints (`/api/v1/alerts`, watchlist writes) |
 | `TOBID_MCP_URL` | ❌ | `https://api.tobid.tw/mcp` | ToBid Taiwan government procurement MCP endpoint |
+| `TOBID_API_TOKEN` | ❌ | - | Optional Bearer Token (`TOBID_API_TOKEN` / `TOBID_MCP_TOKEN`) for ToBid MCP (required since 2026-10-29) |
 | `OPENAI_API_KEY` | ❌ | - | OpenAI API Key (Optional) |
 | `OPENAI_MODEL` | ❌ | `gpt-4o` | Model name for OpenAI endpoint |
 | `OPENAI_BASE_URL` | ❌ | `None` | Optional custom base URL for OpenAI endpoint |

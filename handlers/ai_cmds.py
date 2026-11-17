@@ -402,10 +402,18 @@ async def backtest_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def ai2_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Display the live AI Hedge Fund API health response."""
+    """Display the live AI Hedge Fund API health & global registry response."""
 
     try:
-        data = await HedgeFundAPIClient().health()
+        client = HedgeFundAPIClient()
+        data = await client.health()
+        try:
+            registry = await client.get_registry_status()
+            if isinstance(registry, dict) and registry:
+                data = dict(data)
+                data["registry_status"] = registry
+        except Exception as reg_exc:
+            logger.debug("AI2 registry status skipped: %s", reg_exc)
         await safe_reply_markdown(update, f"💓 **AI Hedge Fund API**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```")
     except HedgeFundAPIError as exc:
         await update.message.reply_text(f"❌ AI Hedge Fund API 健康檢查失敗：{exc}")

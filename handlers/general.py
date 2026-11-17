@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 
 # Prompt cache to keep Telegram callback_data strictly <= 64 bytes
 PROMPT_CACHE: dict[str, str] = {}
-BOT_VERSION = "2.22.0"
-BOT_RELEASE_DATE = "2026-11-12"
+BOT_VERSION = "2.23.0"
+BOT_RELEASE_DATE = "2026-11-17"
 
 
 def build_help_update_stamp() -> str:
@@ -195,7 +195,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📌 **專屬量化與委員會指令速查**：\n"
         "• `/pick` - 👑 多模型交集共振焦點選股推薦 (四重共振 ∩ 雙ML ∩ 高盈虧比)\n"
         "• `/macro [tw|us]` - 🛡️ 大盤風控制度、均線連動與建議部位曝險指南 (0%~100%)\n"
-        "• `/tfm [top|bear]` - 🧠 Google TimesFM 2.5 500M 時序大模型預測與真實盈虧比排行\n"
+        "• `/tfm [top|bear]` - 🧠 Google TimesFM 3.0 時序大模型預測與真實盈虧比排行\n"
         "• `/xt [指數]` - 🗡️ 玄鐵重劍 MA60/120 季線半年線波段回踩買點推薦\n"
         "• `/broker <股票代碼>` - 🏢 查詢個股近 20 日券商主力關鍵分點進出排行 (範例：`/broker 2330.TW`)\n"
         "• `/cal [earn|econ|fed|comm]` - 📅 全球總經、美股重磅財報與 CME 利率行事曆\n"
@@ -204,6 +204,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• `/tribull` - 🏆 三大時序模型 (TimesFM ∩ Timestral ∩ MOIRAI) 同步看漲共識焦點榜\n"
         "• `/discovery` - 🛰️ 產業前沿論文學術突破與台美股映射受惠池雷達\n"
         "• `/xray [代碼1,代碼2,...]` - 🩻 多市場投資組合風險 X 光片與歐拉風險貢獻 (Euler PCV%) (範例：`/xray 2330.TW,NVDA,2317.TW`)\n"
+        "• `/optimize [代碼1,代碼2,...]` - ⚖️ ADMM 非對稱換手率投資組合權重最佳化配置 (範例：`/optimize 2330.TW,NVDA,2317.TW`)\n"
         "• `/history <股票代碼>` - 📈 個股歷史量化預測目標價與三大法人買賣超軌跡 (範例：`/history 2330.TW`)\n"
         "• `/canary` - 🐤 8 大上游核心資料源金絲雀健康度與連線延遲監控\n"
         "• `/podcast` - 🎙️ 頂級財經與科技 Podcast 話題熱榜與最新單集 AI 摘要\n"
@@ -575,6 +576,10 @@ async def callback_prompt_handler(update: Update, context: ContextTypes.DEFAULT_
             from handlers.stock_cmds import portfolio_risk_xray_query
             await portfolio_risk_xray_query(update, context)
             return
+        elif cmd in ("/optimize", "/opt"):
+            from handlers.stock_cmds import optimize_weights_query
+            await optimize_weights_query(update, context)
+            return
         elif cmd in ("/history", "/thist"):
             from handlers.stock_cmds import stock_history_query
             await stock_history_query(update, context)
@@ -633,7 +638,7 @@ async def reset_commands(application: Application):
         BotCommand("clear", "清空對話記憶開啟全新對話"),
         BotCommand("pick", "多模型交集共振焦點選股推薦 (四重共振/雙ML)"),
         BotCommand("macro", "大盤總體風控制度與建議部位曝險指南"),
-        BotCommand("tfm", "Google TimesFM 5日時序大模型預測與盈虧比"),
+        BotCommand("tfm", "Google TimesFM 3.0 時序大模型預測與盈虧比"),
         BotCommand("xt", "玄鐵重劍 MA60/120 均線波段回調買點"),
         BotCommand("broker", "查詢個股近 20 日券商主力關鍵分點進出"),
         BotCommand("cal", "全球總經/美股重磅財報/CME 利率行事曆"),
@@ -642,6 +647,7 @@ async def reset_commands(application: Application):
         BotCommand("tribull", "TimesFM ∩ Timestral ∩ MOIRAI 三模型看漲共識"),
         BotCommand("discovery", "產業前沿論文學術突破與標的映射雷達"),
         BotCommand("xray", "多市場投資組合風險 X 光片與歐拉波動貢獻"),
+        BotCommand("optimize", "ADMM 非對稱換手率投資組合權重最佳化"),
         BotCommand("history", "個股歷史量化預測與法人籌碼軌跡"),
         BotCommand("canary", "8大上游資料源金絲雀健康度與延遲監控"),
         BotCommand("podcast", "頂級財經與科技 Podcast 話題熱榜與情報"),

@@ -45,9 +45,11 @@ WIKI_API_URL = os.getenv("WIKI_API_URL", f"{WIKI_BASE_URL}/api")
 
 # --- 888 Stock Quant Platform Endpoints ---
 STOCKDATA_BASE_URL = os.getenv("STOCKDATA_BASE_URL", "https://stockdata.david888.com")
+STOCKDATA_API_KEY = os.getenv("STOCKDATA_API_KEY")
 
 # --- ToBid Government Procurement MCP Endpoint ---
 TOBID_MCP_URL = os.getenv("TOBID_MCP_URL", "https://api.tobid.tw/mcp")
+TOBID_API_TOKEN = os.getenv("TOBID_API_TOKEN") or os.getenv("TOBID_MCP_TOKEN")
 
 # --- Main LLM Agent Configuration (Primary: Gemini Flash 3.8 via llm.aiurl.tw, Fallback: Groq) ---
 # Protocol: OpenAI-compatible

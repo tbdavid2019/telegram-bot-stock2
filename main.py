@@ -41,6 +41,7 @@ from handlers.stock_cmds import (
     canary_health_query,
     podcast_intel_query,
     watchlist_query,
+    optimize_weights_query,
 )
 from handlers.ai_cmds import (
     ai_query,
@@ -97,6 +98,7 @@ def main():
     app.add_handler(CommandHandler(["tribull", "tribullish"], tri_bullish_query))
     app.add_handler(CommandHandler(["discovery", "frontier"], discovery_signals_query))
     app.add_handler(CommandHandler(["xray", "risk"], portfolio_risk_xray_query))
+    app.add_handler(CommandHandler(["optimize", "opt"], optimize_weights_query))
     app.add_handler(CommandHandler(["history", "thist"], stock_history_query))
     app.add_handler(CommandHandler("canary", canary_health_query))
     app.add_handler(CommandHandler(["podcast", "pod"], podcast_intel_query))

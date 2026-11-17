@@ -59,6 +59,10 @@ from tools.stockdata_quant import (
     get_canary_health_tool,
     get_podcast_intel_tool,
     get_watchlist_tool,
+    get_optimize_weights_tool,
+    get_stockdata_institutional_flow_tool,
+    get_platform_stats_and_models_tool,
+    manage_watchlist_tool,
 )
 from tools.tw_tenders import (
     get_company_government_tenders,
@@ -68,6 +72,9 @@ from tools.tw_tenders import (
     get_company_winning_tenders,
     check_vendor_procurement_compliance,
     search_government_procurement_tenders,
+    get_tender_detail_intel,
+    get_procurement_opportunities,
+    get_procurement_committee_intel,
 )
 from tools.wiki import publish_to_wiki
 
@@ -115,6 +122,10 @@ main_agent_tools = [
     get_canary_health_tool,
     get_podcast_intel_tool,
     get_watchlist_tool,
+    get_optimize_weights_tool,
+    get_stockdata_institutional_flow_tool,
+    get_platform_stats_and_models_tool,
+    manage_watchlist_tool,
     get_sepa_analysis,
     get_dcf_valuation,
     get_earnings_briefing,
@@ -130,6 +141,9 @@ main_agent_tools = [
     get_company_winning_tenders,
     check_vendor_procurement_compliance,
     search_government_procurement_tenders,
+    get_tender_detail_intel,
+    get_procurement_opportunities,
+    get_procurement_committee_intel,
     publish_to_wiki,
 ]
 
@@ -187,9 +201,9 @@ You have access to dynamic real-time tools:
 - `get_polymarket_macro_sentiment`: Highest-volume global macroeconomic, rate-decision, and financial policy prediction markets on Polymarket.
 - `get_macro_regime_analysis`: Market risk regime, S&P 500 / TWII moving average health, VIX, and recommended portfolio exposure percentage (0% to 100%).
 - `get_resonance_picks`: Multi-model resonance stock recommendations (Quadruple: Xuantie MA Pullback ∩ Institutional Buying ∩ LSTM ∩ TimesFM; Double ML resonance; High Risk/Reward).
-- `get_timesfm_predictions_tool`: Google Research TimesFM 2.5 500M foundational time-series model 5-day stock forecasts and Risk/Reward Ratios (RR >= 1.5).
+- `get_timesfm_predictions_tool`: Google Research TimesFM 3.0 foundational time-series model 5-day stock forecasts and Risk/Reward Ratios (RR >= 1.5).
 - `get_timestral_predictions_tool`: Mistral Timestral-209M foundational time-series model 5-day forecasts with Monte Carlo risk bounds (P10/P50/P90).
-- `get_moirai_predictions_tool`: Salesforce MOIRAI-2 foundational time-series model 5-day forecast rankings.
+- `get_moirai_predictions_tool`: Salesforce MOIRAI-2 foundational time-series model 5-day forecast rankings (bullish & bearish).
 - `get_quant_screen_picks`: Multi-factor quantitative screener (direction, models, PE range, potential threshold, risk/reward, MA60, institutional flow).
 - `get_signal_alignment_tool`: Multi-source signal alignment card (Foundation models, Taiwan institutional chips, intelligence stance, discovery).
 - `get_upcoming_earnings_calls_tool`: Cross-market upcoming corporate earnings calls (法說會) across TW, US, JP, KR with countdowns and slide deck links.
@@ -209,6 +223,10 @@ You have access to dynamic real-time tools:
 - `get_canary_health_tool`: Real-time probe latency and health status across all 8 core upstream data sources (TWSE, TPEx, yfinance, Investing, Polymarket, BigGo, arXiv).
 - `get_podcast_intel_tool`: Top tech & finance podcast entity discussions (OpenAI, Anthropic, NVIDIA, etc.) and latest episode AI takeaways.
 - `get_watchlist_tool`: DuckDB cloud-synced watchlist and multi-model forecast tracking for user's watched tickers.
+- `manage_watchlist_tool`: Manage DuckDB watchlist (get, watchlist risk-xray, add, delete).
+- `get_optimize_weights_tool`: ADMM asymmetric-turnover portfolio asset weight optimization (/api/v1/risk/optimize-weights).
+- `get_stockdata_institutional_flow_tool`: Taiwan institutional investors (外資/投信/自營商) top net-buy rankings and single-stock historical institutional flow series.
+- `get_platform_stats_and_models_tool`: 888 Stock Quant DuckDB global stats, active foundational model versions (TimesFM 3.0, Timestral-209M, MOIRAI-2), and Taiwan trading-day/holiday status.
 - `search_financial_web`: 2MD live SERP search engine for company backgrounds, IPO status, ticker lookups, breaking news, and macroeconomic events.
 - `get_sepa_analysis`: Mark Minervini 8-point Trend Template, Stage 2 status, pivot, stops, and VCP diagnostics.
 - `get_dcf_valuation`: Five-year FCFF DCF with live `^TNX` risk-free rate, WACC, scenarios, and sensitivity matrix.
@@ -225,6 +243,9 @@ You have access to dynamic real-time tools:
 - `get_company_winning_tenders`: Retrieves the latest specific government tender awards list won by a listed company or vendor (including tender title, client agency, award amount, budget, job number, date, and case URL).
 - `check_vendor_procurement_compliance`: Audits whether a vendor or listed company has Article 101 debarment records / government procurement blacklist status (crucial black swan compliance check for contractors).
 - `search_government_procurement_tenders`: Searches Taiwan government procurement public tender notices (公開招標公告), awards (已決標案件), or upcoming procurement forecasts (未來採購預告) by query keywords, agency unit, or tender kind.
+- `get_tender_detail_intel`: Retrieves single-tender full lifecycle, opening bid prices/reserve, likely bidders, bid strategy, and price analysis (`get_tender`, `likely_bidders`, `bid_strategy`, `price_analysis`).
+- `get_procurement_opportunities`: Discovers repeated-fail tender opportunities (`hot_opportunities`), public reading drafts (`public_reading`), framework contracts (`framework_contracts`), SME subcontract opportunities (`subcontract_opportunities`), and government asset/land sales (`asset_sales`).
+- `get_procurement_committee_intel`: Queries evaluation committee members for a tender, agency, or vendor (`evaluation_committee`, `committee_member`, `search_committee_members`, `unit_committee`, `vendor_committee`).
 - `publish_to_wiki`: Publishes comprehensive financial reports, research documents, and multi-stock comparisons to David888 Wiki and returns a public shareUrl.
 
 Users can converse with you freely in natural language to perform fundamental analysis, technical health checks, news summaries, transmission chain reasoning, multi-factor attribution, or market comparisons across Taiwan (e.g. 2330.TW) and US stocks (e.g. NVDA, TSLA).
@@ -238,7 +259,7 @@ Specialized macro commands available for users:
 - **/ai2 <ticker>**: AI Hedge Fund 14 Legend Investor Committee & Round Table debate. If a user asks for multi-analyst debate or Warren Buffett / Cathie Wood committee opinions, guide them to try `/ai2 <ticker>`.
 - **/pick**: Multi-model resonance stock screening recommendations (四重共振/雙ML/高盈虧比).
 - **/macro [tw|us]**: Market risk regime and portfolio exposure recommendation (0%~100%).
-- **/tfm [top|bear]**: Google TimesFM 2.5 500M forecasts & Risk/Reward Ratios.
+- **/tfm [top|bear]**: Google TimesFM 3.0 forecasts & Risk/Reward Ratios.
 - **/xt [index]**: Xuantie Heavy Sword MA60/120 pullback swing trading signals.
 - **/broker <ticker>**: Top 10 buyer and seller broker branches for Taiwan stocks.
 - **/cal [earn|econ|fed|comm]**: Global macro, US earnings, and CME rate calendars.
@@ -246,6 +267,7 @@ Specialized macro commands available for users:
 - **/tribull**: 三大時序基礎模型 (TimesFM ∩ Timestral ∩ MOIRAI) 同步看漲共識焦點榜。
 - **/discovery**: 產業前沿學術突破與標的映射雷達 (arXiv 最新論文突破映射台美股受惠池)。
 - **/xray <代碼1,代碼2,...>**: 多市場投資組合風險 X 光片與歐拉風險貢獻 (Euler PCV%)。
+- **/optimize <代碼1,代碼2,...>**: ADMM 非對稱換手率投資組合權重最佳化配置。
 - **/history <代碼>**: 個股歷史量化預測目標價與法人買賣超軌跡。
 - **/canary**: 8大上游資料源金絲雀健康度與即時連線延遲監控。
 - **/podcast**: 頂級財經與科技 Podcast 話題熱榜與最新單集 AI 摘要。

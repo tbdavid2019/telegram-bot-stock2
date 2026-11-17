@@ -319,6 +319,8 @@ class HedgeFundAPIClient:
             self.backtest_grid_url = AI2_BACKTEST_GRID_URL
             self.backtest_run_url = AI2_BACKTEST_RUN_URL
             self.health_url = AI2_HEALTH_URL
+            self.stock_resolve_url = f"{self.base_url}/api/stock/resolve"
+            self.registry_status_url = f"{self.base_url}/api/stock/registry/status"
         else:
             self.analysis_url = f"{self.base_url}/api/analysis"
             self.analysis_async_url = f"{self.base_url}/api/analysis/async"
@@ -327,6 +329,8 @@ class HedgeFundAPIClient:
             self.backtest_grid_url = f"{self.base_url}/api/backtest/grid"
             self.backtest_run_url = f"{self.base_url}/api/backtest/runs"
             self.health_url = f"{self.base_url}/api/health"
+            self.stock_resolve_url = f"{self.base_url}/api/stock/resolve"
+            self.registry_status_url = f"{self.base_url}/api/stock/registry/status"
 
     def _url(self, path_or_url: str) -> str:
         if path_or_url.startswith(("http://", "https://")):
@@ -339,10 +343,14 @@ class HedgeFundAPIClient:
         path: str,
         *,
         payload: Mapping[str, Any] | None = None,
+        params: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.request(method, self._url(path), json=payload)
+                req_kwargs: dict[str, Any] = {"json": payload}
+                if params is not None:
+                    req_kwargs["params"] = params
+                response = await client.request(method, self._url(path), **req_kwargs)
         except httpx.HTTPError as exc:
             raise HedgeFundAPIError(f"AI Hedge Fund API 網路連線失敗：{exc}") from exc
 
@@ -395,6 +403,22 @@ class HedgeFundAPIClient:
 
     async def health(self) -> dict[str, Any]:
         return await self._request("GET", self.health_url)
+
+    async def resolve_stock(self, tickers_or_query: str | Sequence[str]) -> dict[str, Any]:
+        """Resolve a single query via GET or batch tickers via POST on /api/stock/resolve."""
+        if isinstance(tickers_or_query, str):
+            clean_q = tickers_or_query.strip()
+            if not clean_q:
+                raise HedgeFundAPIError("查詢標的不可為空")
+            return await self._request("GET", self.stock_resolve_url, params={"q": clean_q})
+        clean_list = [str(item).strip() for item in tickers_or_query if str(item).strip()]
+        if not clean_list:
+            raise HedgeFundAPIError("至少需要一個股票代碼")
+        return await self._request("POST", self.stock_resolve_url, payload={"tickers": clean_list})
+
+    async def get_registry_status(self) -> dict[str, Any]:
+        """Fetch global security registry cache & SWR status."""
+        return await self._request("GET", self.registry_status_url)
 
 
 __all__ = [
