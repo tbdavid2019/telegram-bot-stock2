@@ -1,5 +1,5 @@
 python-telegram-bot
-yfinance==1.8.0
+yfinance==1.9.0
 matplotlib
 pandas
 requests
