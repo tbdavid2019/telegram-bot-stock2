@@ -2,6 +2,7 @@ import os
 import re
 import json
 import ssl
+import tempfile
 import logging
 import datetime as dt
 try:
@@ -30,6 +31,23 @@ SSL_CONTEXT = ssl.create_default_context()
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 }
+
+
+def _atomic_write_json(path: str, payload: Any) -> None:
+    """Write JSON atomically via temp file + os.replace to avoid corruption under concurrency."""
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def _clean_number(val: Any) -> float:
@@ -107,8 +125,7 @@ def fetch_twse_t86(date_str: str) -> Dict[str, Dict[str, Any]]:
 
     if result:
         try:
-            with open(cache_path, "w", encoding="utf-8") as f:
-                json.dump(result, f, ensure_ascii=False)
+            _atomic_write_json(cache_path, result)
         except Exception as e:
             logger.warning("Failed saving cache %s: %s", cache_path, e)
 
@@ -144,8 +161,7 @@ def fetch_twse_qfiis(date_str: str) -> Dict[str, Dict[str, Any]]:
 
     if result:
         try:
-            with open(cache_path, "w", encoding="utf-8") as f:
-                json.dump(result, f, ensure_ascii=False)
+            _atomic_write_json(cache_path, result)
         except Exception as e:
             logger.warning("Failed saving cache %s: %s", cache_path, e)
 
@@ -197,8 +213,7 @@ def fetch_tpex_daily(date_str: str) -> Dict[str, Dict[str, Any]]:
 
     if result:
         try:
-            with open(cache_path, "w", encoding="utf-8") as f:
-                json.dump(result, f, ensure_ascii=False)
+            _atomic_write_json(cache_path, result)
         except Exception as e:
             logger.warning("Failed saving cache %s: %s", cache_path, e)
 

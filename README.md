@@ -116,7 +116,7 @@
 - ⚡ **Clef-Flash System One 決策大腦評分 (Verdict & Action Probabilities)**：提供強烈買進、買進、觀望、迴避四象限動作機率、信心評分與進場優勢判定。
 - ⏱️ **台美日即時交易時段狀態監控 (5-State Live Sessions)**：追蹤台股、日股（含東證午休盤）與美股之盤前、盤中、盤後與休市狀態及切換倒數秒數。
 - 🗡️ **玄鐵重劍突破拉回戰法 (`/xt` 或 `/xuantie`)**：基於經典均線策略（MA60 季線 / MA120 半年線），捕捉強勢突破後健康回測關鍵支撐之右側進場轉折標的。
-- 🏢 **台股關鍵券商分點追蹤 (`/broker 股票代碼`)**：即時解析主力分點籌碼進出，列出買超 Top 3 與賣超 Top 3 分點券商名稱及買賣超張數，掌握在地主力與大戶進出動向。
+- 🏢 **台股關鍵券商分點追蹤 (`/broker 股票代碼`)**：即時解析主力分點籌碼進出，列出買超 Top 5 與賣超 Top 5 分點券商名稱及買賣超張數，掌握在地主力與大戶進出動向。
 - 📅 **結構化全球財經與跨市場法說會日曆 (`/cal [類別]`)**：跨市場重磅法說會與財報日曆 (`earn`/`earnings`/`call`/`tw`/`us`)、全球宏觀央行/CPI/非農 (`econ`/`macro`)、CME 聯準會利率會議點陣圖 (`fed`) 與大宗商品原物料行情 (`comm`/`commodities`)。
 
 ### 11. 🧭 Smart Money 與散戶市場情報（自然語言調用）
@@ -192,7 +192,7 @@
 | `/macro` | 🛡️ 宏觀市場體制與建議投資部位曝險 (0%~100%) | `/macro` 或 `/regime` |
 | `/tfm` | 🧠 Google TimesFM 3.0 時間序列深度預測與風報比；指定代碼時讀取該標的最新 TimesFM 預測 | `/tfm 2330.TW`、`/tfm NVDA` 或 `/tfm top` |
 | `/xt` | 🗡️ 玄鐵重劍戰法突破回測均線選股 | `/xt` 或 `/xuantie` |
-| `/broker` | 🏢 台股關鍵券商分點進出明細 (Top 3 買賣超主力) | `/broker 2330.TW` 或 `/broker 3293.TWO` |
+| `/broker` | 🏢 台股關鍵券商分點進出明細 (Top 5 買賣超主力) | `/broker 2330.TW` 或 `/broker 3293.TWO` |
 | `/cal` | 📅 結構化全球財經與跨市場法說會日曆 (法說會/財報/宏觀/聯準會/商品) | `/cal`、`/cal earn`、`/cal macro`、`/cal fed` 或 `/cal commodities` |
 | `/chain` / `/industry` | ⛓️ AI 產業價值鏈拓撲圖譜 (CPO/CoWoS/散熱/算力/ODM) 或金融傳導鏈 | `/chain cpo`、`/chain cooling` 或 `/chain 聯準會降息` |
 | `/tribull` / `/tribullish` | 🏆 三大時序大模型 (TimesFM ∩ Timestral ∩ MOIRAI) 同步看漲共識榜 | `/tribull` 或 `/tribullish` |
@@ -246,7 +246,7 @@
 | 🛡️ **宏觀市場體制與部位建議** | `/macro` 或 `/regime` | 目前市場體制狀態（Bullish / High Volatility / Risk-Off）、建議投資部位曝險比例（0%~100%）與避險指引。 |
 | 🧠 **Google TimesFM 3.0 預測** | `/tfm 2330.TW` 或 `/tfm NVDA` | 該標的最新 TimesFM 3.0 預測目標價、預期漲幅與風報比；歷史時間支援 ISO／Unix 秒／Unix 毫秒／`YYYY/MM/DD` 與缺值安全排序；`/tfm top` 顯示排行榜。 |
 | 🗡️ **玄鐵重劍突破拉回戰法** | `/xt` 或 `/xuantie` | 強勢突破後回測 MA60（季線）或 MA120（半年線）關鍵支撐的強勢選股清單。 |
-| 🏢 **台股關鍵券商分點追蹤** | `/broker 2330.TW` | 該檔股票當日 **Top 3 買超主力分點** 與 **Top 3 賣超分點** 的淨進出張數。 |
+| 🏢 **台股關鍵券商分點追蹤** | `/broker 2330.TW` | 該檔股票當日 **Top 5 買超主力分點** 與 **Top 5 賣超分點** 的淨進出張數。 |
 | 🏢 **三大法人 + 券商分點聯動** | `/chip 2330.TW` | 外資/投信/自營商連買連賣數據，並**自動在報告末端附帶 Top 3 關鍵券商分點**。 |
 | 📅 **法說會暨財報日曆** | `/cal` | 跨市場台股、美股重磅企業法人說明會、財報日程、倒數天數與 EPS 預估。 |
 | 📅 **全球宏觀經濟數據** | `/cal macro` | 全球央行決議、美國 CPI 通膨數據、非農就業 (NFP) 日程與前值預期。 |

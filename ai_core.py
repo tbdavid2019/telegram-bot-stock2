@@ -402,7 +402,7 @@ def synthesizer_node(state: MainAgentState):
 3. 【嚴禁數據腦補、產業捏造與財報年份幻覺】：
    - 嚴格根據上述【檢索/量化數據】作答。公司名稱、所屬行業/板塊（例如紡織成衣製造、半導體晶圓代工等）必須與數據中提供的 company_profile / company_info 完全一致，絕不可任意混淆或憑空捏造！
    - 若檢索數據中未提供估值指標（例如缺少本益比、EPS、毛利率），切勿自行捏造數字，應誠實說明「本次檢索數據未包含詳細財務指標，建議使用 /val 或 /ai2 指令深入診斷」。
-   - 【財報期間與金額單位嚴禁幻覺】：財務數據標註為 TTM 時代表「滾動近四季累計（Trailing Twelve Months）」，包含最新季報截至日期（如 2026-09-30），絕非過期的歷史舊年度（如 2023 年）！請嚴格區分「兆 (Trillion, 10^12)」與「億 (10^8)」：例如台積電近四季總營收為約 4.945 兆新台幣（NT$ 4,944,817,029,120），切勿誤稱為「4,944 億」，且切勿被使用者提問誤導而隨意捏造年份！
+   - 【財報期間與金額單位嚴禁幻覺】：財務數據標註為 TTM 時代表「滾動近四季累計（Trailing Twelve Months）」，務必引用工具回傳之實際 `period` / `as_of` 截止日，絕不可自行腦補舊年度或捏造年份！請嚴格區分「兆 (Trillion, 10^12)」與「億 (10^8)」，`1B (10^9)` 等於 `10 億`。
 4. 【排版規範】：嚴禁使用 `###` 標題與過多 `---` 水平線，請使用 Emoji + 粗體標題（例如：💡 **【核心結論】**、📊 **【財務/市場指標數據】**、💰 **【估值情境】**、⚠️ **【風險提示】**、🎯 **【建議行動】**）。列舉清單請使用圓點（•）或破折號（-），嚴禁在粗體前以星號當清單符號（嚴禁使用 `* **`），以確保 Telegram Markdown 渲染正常。
 5. 嚴禁輸出 JSON 工具呼叫格式，直接輸出給使用者閱讀的 Markdown 文本。
 6. 【動態延伸續問】：在分析結論的最末尾，根據剛剛討論的深度與情境，量身設計 2 到 4 個緊扣上下文、非模板化的延伸續問建議，包裹在 `[FOLLOWUPS]` 標籤中：
@@ -558,27 +558,32 @@ async def process_chat_message(user_input: str, thread_id: str = None) -> str:
         return f"❌ 處理訊息時發生錯誤：{str(e)}"
 
 async def clear_context(thread_id: str):
-    """Clear conversation history for a specific user (thread)."""
+    """Clear conversation history and auxiliary MemorySaver state for a specific thread."""
     if not thread_id:
         return
-    
+
     count = 0
-    keys_to_remove = []
-    
-    for key in list(valid_memory.storage.keys()):
-        if isinstance(key, tuple) and key[0] == thread_id:
-            keys_to_remove.append(key)
-        elif key == thread_id:
-            keys_to_remove.append(key)
-            
-    for k in keys_to_remove:
+    if hasattr(valid_memory, "delete_thread"):
         try:
-            del valid_memory.storage[k]
-            count += 1
-        except KeyError:
-            pass
-        
-    session_last_active[thread_id] = dt.datetime.now()
+            valid_memory.delete_thread(thread_id)
+            count = 1
+        except Exception as exc:
+            logger.debug("MemorySaver.delete_thread fallback for %s: %s", thread_id, exc)
+
+    if count == 0:
+        for store_name in ("storage", "writes", "blobs"):
+            store = getattr(valid_memory, store_name, None)
+            if not isinstance(store, dict):
+                continue
+            keys_to_remove = [
+                k for k in list(store.keys())
+                if (isinstance(k, tuple) and k and k[0] == thread_id) or k == thread_id
+            ]
+            for k in keys_to_remove:
+                store.pop(k, None)
+                count += 1
+
+    session_last_active.pop(thread_id, None)
     logger.info(f"Cleared {count} memory items for thread {thread_id}")
 
 

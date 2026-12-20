@@ -109,7 +109,9 @@ TW_STOCK_TENDER_MAPPING: Dict[str, str] = {
 
 def _format_currency(amount: Optional[float | int]) -> str:
     """Format large NTD amounts into human-readable units (億/萬)."""
-    if not amount or amount <= 0:
+    if amount is None:
+        return "未公開"
+    if amount <= 0:
         return "0 元"
     if amount >= 100_000_000:
         return f"{amount / 100_000_000:,.2f} 億元 NTD"

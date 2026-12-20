@@ -26,7 +26,10 @@ telegram-bot-stock2/
 │   ├── stock_cmds.py         # Handlers for /s (K-lines), /n (US news), /ny (TW news), /p (Prophet)
 │   └── general.py            # Handlers for /start (memory reset + keyboard), /h (tools help), text routing
 ├── tools/
+│   ├── ai_hedge_fund.py      # AI Hedge Fund API v2 client, payload builders & formatter
+│   ├── cache_util.py         # Thread-safe TTLCache & SingleFlight anti-thundering-herd utilities
 │   ├── file_intel.py         # Google Magika local file identification & parser (PDF, CSV, Excel, TXT)
+│   ├── telegram_formatter.py # 3-tier Telegram HTML/Markdown/Plain delivery, cards & get_target_message
 │   ├── stock.py              # LangChain tools: get_stock_prices, get_financial_metrics
 │   ├── stock_analysis.py     # Quant tools: SEPA, DCF valuation, earnings briefing, correlation
 │   ├── market_intel.py       # Smart money & sentiment: 13F, Form 4, short squeeze, retail sentiment
@@ -37,9 +40,8 @@ telegram-bot-stock2/
 │   ├── tw_institutional.py   # TWSE/TPEX institutional investors (T86/QFIIS/3itrade) official chip tracker
 │   ├── tw_tenders.py         # Taiwan government procurement tenders & Article 101 compliance via ToBid MCP
 │   ├── us_fddk.py            # Fama-French multi-factor analysis & ETF live paper benchmarks (voidful/us_fddk)
-│   ├── news.py               # News tools: 2MD news, NewsNow hot news (CLS, WallstreetCN, Xueqiu)
+│   ├── news.py               # News tools: 2MD news, NewsNow hot news (CLS, WallstreetCN, Xueqiu, Investing RSS)
 │   └── wiki.py               # LangChain tool & helper: publish_to_wiki (David888 Wiki REST API)
-├── news.py                   # Standalone Taiwan Yahoo news scraper helper
 ├── check_and_update_yfinance.sh # Canonical yfinance checker, commit/push and Docker redeploy flow
 ├── auto_update_yfinance.sh   # Legacy cron compatibility wrapper for the canonical checker
 ├── deploy.sh                 # Docker build, tag, run, and push script
@@ -110,7 +112,7 @@ telegram-bot-stock2/
 - Any blocking synchronous operations (e.g. `yf.download`, `t.history`, `t.info`, `matplotlib` plotting, `Prophet.fit/predict`, `BeautifulSoup` network scraping) **MUST NEVER** be run directly in the async handler.
 - Always use `await loop.run_in_executor(None, synchronous_fn)` to offload blocking tasks to worker threads.
 
-### 4. 📈 yfinance & Pandas MultiIndex Compatibility
+### 7. 📈 yfinance & Pandas MultiIndex Compatibility
 - Modern versions of `yfinance` (>=0.2.44, 1.6.0+) often return DataFrames with `pd.MultiIndex` columns (e.g. `('Close', 'TSLA')`).
 - Always flatten columns immediately after `yf.download`:
   ```python
@@ -121,7 +123,7 @@ telegram-bot-stock2/
   ```
 - Always ensure Series are coerced to numeric (`pd.to_numeric(..., errors='coerce')`) before calculating indicators or sending to `matplotlib`.
 
-### 5. 🌐 2MD Web Reader, Financial Search & Anti-Thundering-Herd Architecture
+### 8. 🌐 2MD Web Reader, Financial Search & Anti-Thundering-Herd Architecture
 - **Purpose**: High-speed, rate-limit resilient news search & reader service for financial queries.
 - **Endpoints Strategy**:
   - **Primary**: `https://2md.aiurl.tw/`
@@ -136,16 +138,16 @@ telegram-bot-stock2/
   - **Stale-While-Revalidate**: If all 2MD endpoints timeout, return stale cache data if present to prevent cascading failures to scraping fallbacks.
 - **Fallback Sequence**: Always prioritize 2MD Search -> Investing.com RSS -> yfinance news API -> Yahoo Finance direct scraper -> Google News.
 
-### 6. 💬 Telegram Message Length & Markdown Fallback
+### 9. 💬 Telegram Message Length & Markdown Fallback
 - Telegram enforces a strict **4096 character limit** per message.
 - For lengthy outputs (such as `/ai2` 16-guru breakdown and committee debate), split the content into logical sequential messages.
 - Always wrap markdown sends in a try/except block to fallback to plain text if Markdown syntax errors occur (e.g. unescaped underscores or brackets from external data).
 
-### 7. 📖 MANDATORY Documentation & Versioning Policy (嚴格執行 CHANGELOG.md 與 README.md 維護)
+### 10. 📖 MANDATORY Documentation & Versioning Policy (嚴格執行 CHANGELOG.md 與 README.md 維護)
 - **100% 同步鐵律 (Continuous Sync Rule)**：無論是新增功能、修改架構、修復 Bug、優化 Prompt、刪除或整併指令，**AI 代理人必須在同一輪改動中立即同步更新 `CHANGELOG.md` 與 `README.md`，絕對不可推延或遺漏！**
 - **嚴禁殘留廢棄指令 (No Obsolete Syntax Residuals)**：當指令被整併或廢除（例如 `/ai`、`/llm` 改為自然語言直接對話），必須徹底清查 `README.md` 中的「功能一覽」、「指令速查表」、「環境變數範例」與「快速鍵盤說明」，絕不准出現相互矛盾或過期的指令文字。
 - **標準化版本號與變更紀錄**：在 `CHANGELOG.md` 中詳細記錄每一次版本號（如 `[2.2.0]`）、分類（`⚡ 全面非阻塞併發升級`、`💬 自然語言深度整合`、`🛠️ CI/CD 自動化建置` 等）與改動條目。
-### 8. 🌐 David888 Wiki Publishing Standards & Architecture
+### 11. 🌐 David888 Wiki Publishing Standards & Architecture
 - **Endpoint**: `https://wiki.david888.com/api/<path>` (configurable via `WIKI_BASE_URL` / `WIKI_API_URL`).
 - **Mandatory Document Structure Rule**:
   - Markdown content **MUST start with `# Document Title` on line 1**.
@@ -156,7 +158,7 @@ telegram-bot-stock2/
   - Always extract and return `data.shareUrl` (public read-only URL) to users.
   - **NEVER** give the internal edit `url` to users.
 
-### 9. 🔮 Polymarket Prediction Markets & Taiwan DNS Sinkhole Mitigation
+### 12. 🔮 Polymarket Prediction Markets & Taiwan DNS Sinkhole Mitigation
 - **Keyless Public REST Endpoints**:
   - Discovery & Metadata: Gamma API (`gamma-api.polymarket.com/markets` & `/events`).
   - Order Book & Spread: CLOB API (`clob.polymarket.com/book`).
@@ -172,7 +174,7 @@ telegram-bot-stock2/
   - Data is strictly for market sentiment, crowd consensus, and macroeconomic forward-looking intelligence.
   - Never provide order-execution, betting, or account-binding features. Always attach the disclaimer.
 
-### 10. 🏛️ ToBid Taiwan Government Procurement & Competitor Intelligence Standards
+### 13. 🏛️ ToBid Taiwan Government Procurement & Competitor Intelligence Standards
 - **Authenticated MCP & REST Hybrid Architecture**:
   - MCP JSON-RPC 2.0 endpoint: `https://api.tobid.tw/mcp` (configurable via `TOBID_MCP_URL`, optional Bearer token via `TOBID_API_TOKEN` / `TOBID_MCP_TOKEN` required by ToBid since 2026-10-29).
   - Web dataset profile endpoint: `https://api.tobid.tw/api/vendor_report?name={name}` with `Referer: https://tobid.tw/` as primary, MCP `vendor_report` as fallback.
@@ -233,7 +235,7 @@ telegram-bot-stock2/
 ### Local Testing & Execution
 ```bash
 # Verify Python syntax across all modules
-python3 -m py_compile main.py config.py ai_core.py handlers/ai_cmds.py handlers/general.py handlers/stock_cmds.py tools/stock.py tools/news.py tools/stockdata_quant.py
+python3 -m py_compile main.py config.py ai_core.py handlers/*.py tools/*.py scripts/*.py
 
 # Run bot locally
 python3 main.py

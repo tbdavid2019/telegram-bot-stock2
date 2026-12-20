@@ -13,20 +13,23 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+from tools.cache_util import TTLCache
+
 DEEPEAR_LATEST_URL = "https://deepear.vercel.app/latest.json"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-# In-memory cache for DeepEar Lite
-_deepear_cache = {"time": 0, "data": []}
+# Thread-safe TTL cache for DeepEar Lite (5 minutes)
+_deepear_cache = TTLCache(default_ttl=300.0, max_size=10)
+
 
 def fetch_deepear_lite_signals() -> List[Dict[str, Any]]:
     """
     Fetch the newest financial transmission-chain signals from DeepEar Lite.
-    Uses 5-minute cache.
+    Uses 5-minute thread-safe TTLCache with stale fallback.
     """
-    now = time.time()
-    if _deepear_cache["data"] and (now - _deepear_cache["time"] < 300):
-        return _deepear_cache["data"]
+    cached = _deepear_cache.get("latest")
+    if cached is not None:
+        return cached
 
     try:
         headers = {"User-Agent": USER_AGENT}
@@ -34,14 +37,13 @@ def fetch_deepear_lite_signals() -> List[Dict[str, Any]]:
         if resp.status_code == 200:
             data = resp.json()
             signals = data.get("signals", [])
-            _deepear_cache["time"] = now
-            _deepear_cache["data"] = signals
+            _deepear_cache.set("latest", signals)
             logger.info(f"Successfully fetched {len(signals)} signals from DeepEar Lite.")
             return signals
     except Exception as e:
         logger.warning(f"DeepEar Lite fetch failed: {e}")
 
-    return _deepear_cache.get("data", [])
+    return _deepear_cache.get_stale("latest") or []
 
 @tool
 def analyze_market_transmission_chain(topic_or_event: str) -> Dict[str, Any]:

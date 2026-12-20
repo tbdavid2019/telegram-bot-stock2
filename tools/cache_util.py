@@ -38,11 +38,13 @@ class TTLCache:
                     return data
         return None
 
-    def get_stale(self, key: str) -> Optional[Any]:
+    def get_stale(self, key: str, max_stale_seconds: Optional[float] = None) -> Optional[Any]:
         """Retrieve value even if expired (used for disaster recovery / fallback)."""
         with self._lock:
             if key in self._cache:
-                _, _, data = self._cache[key]
+                expire_at, stored_at, data = self._cache[key]
+                if max_stale_seconds is not None and (time.time() - stored_at) > max_stale_seconds:
+                    return None
                 return data
         return None
 
@@ -51,7 +53,7 @@ class TTLCache:
         now = time.time()
         effective_ttl = float(ttl) if ttl is not None else self.default_ttl
         with self._lock:
-            if len(self._cache) >= self.max_size:
+            if key not in self._cache and len(self._cache) >= self.max_size:
                 # Evict expired keys first
                 for k, (exp, _, _) in list(self._cache.items()):
                     if now >= exp:

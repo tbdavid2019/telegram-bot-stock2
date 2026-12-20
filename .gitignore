@@ -6,4 +6,6 @@ __pycache__/
 bot.log
 *.log
 .auto_update_yfinance.lock
+.yfinance_update.lock
+*.sync-conflict-*
 data/cache/

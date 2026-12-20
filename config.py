@@ -1,6 +1,5 @@
 import os
 import logging
-import tempfile
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -64,7 +63,3 @@ FALLBACK_LLM_MODEL = os.getenv("FALLBACK_LLM_MODEL", "openai/gpt-oss-20b")
 
 # Telegram Token
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-
-# Font Management
-FONT_URL = "https://drive.google.com/uc?id=1eGAsTN1HBpJAkeVM57_C7ccp7hbgSz3_"
-TEMP_DIR = tempfile.mkdtemp()

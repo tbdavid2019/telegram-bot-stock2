@@ -53,21 +53,101 @@ async def _resolve_ticker_async(raw_symbol: str) -> str:
 
 
 def generate_stock_charts(stock_code: str, hist) -> list:
-    """Generate Day, Week, and Month charts in memory using thread-safe OO Figure API."""
+    """Generate real OHLC candlestick + MA5/MA20 + volume charts via thread-safe Figure API."""
+    import numpy as np
+    import pandas as pd
+
     charts = []
-    for label, resample, color in [("日K線", "D", "blue"), ("週K線", "W", "green"), ("月K線", "ME", "red")]:
+    if hist is None or hist.empty:
+        return charts
+
+    work = hist.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    for col in ("Open", "High", "Low", "Close", "Volume"):
+        if col in work.columns:
+            work[col] = pd.to_numeric(work[col], errors="coerce")
+    work = work.dropna(subset=["Open", "High", "Low", "Close"])
+    if work.empty:
+        return charts
+
+    agg_spec = {"Open": "first", "High": "max", "Low": "min", "Close": "last"}
+    if "Volume" in work.columns:
+        agg_spec["Volume"] = "sum"
+
+    for label, resample_rule, max_bars in [("日K線", None, 90), ("週K線", "W", 60), ("月K線", "ME", 36)]:
         try:
-            data = hist["Close"].resample(resample).mean()
-            fig = Figure(figsize=(10, 5))
+            if resample_rule is None:
+                ohlc = work
+            else:
+                try:
+                    ohlc = work.resample(resample_rule).agg(agg_spec)
+                except ValueError:
+                    # Compatibility with pandas < 2.2 where month-end alias is "M"
+                    fallback_rule = "M" if resample_rule == "ME" else resample_rule
+                    ohlc = work.resample(fallback_rule).agg(agg_spec)
+                ohlc = ohlc.dropna(subset=["Open", "High", "Low", "Close"])
+            ohlc = ohlc.tail(max_bars)
+            if ohlc.empty:
+                continue
+
+            xs = np.arange(len(ohlc))
+            opens = ohlc["Open"].to_numpy(dtype=float)
+            highs = ohlc["High"].to_numpy(dtype=float)
+            lows = ohlc["Low"].to_numpy(dtype=float)
+            closes = ohlc["Close"].to_numpy(dtype=float)
+            has_vol = "Volume" in ohlc.columns
+
+            fig = Figure(figsize=(10, 6))
             FigureCanvasAgg(fig)
-            ax = fig.add_subplot(111)
-            ax.plot(data, label=label, color=color)
-            ax.set_title(f"{stock_code} {label}")
-            ax.legend()
-            ax.grid(True, linestyle="--", alpha=0.7)
+            if has_vol:
+                gs = fig.add_gridspec(2, 1, height_ratios=[3, 1], hspace=0.08)
+                ax = fig.add_subplot(gs[0])
+                ax_vol = fig.add_subplot(gs[1], sharex=ax)
+            else:
+                ax = fig.add_subplot(111)
+                ax_vol = None
+
+            # Taiwan market convention: red = up/flat, green = down
+            up = closes >= opens
+            colors = np.where(up, "#dc2626", "#16a34a")
+            ax.vlines(xs, lows, highs, color=colors, linewidth=1.0, zorder=2)
+            body_bottom = np.minimum(opens, closes)
+            body_height = np.maximum(np.abs(closes - opens), np.maximum((highs - lows) * 0.02, 1e-4))
+            ax.bar(xs, body_height, bottom=body_bottom, width=0.62, color=colors, edgecolor=colors, linewidth=0.6, zorder=3)
+
+            if len(ohlc) >= 5:
+                ma5 = ohlc["Close"].rolling(5).mean().to_numpy(dtype=float)
+                ax.plot(xs, ma5, color="#f59e0b", linewidth=1.2, label="MA5", zorder=4)
+            if len(ohlc) >= 20:
+                ma20 = ohlc["Close"].rolling(20).mean().to_numpy(dtype=float)
+                ax.plot(xs, ma20, color="#2563eb", linewidth=1.2, label="MA20", zorder=4)
+
+            ax.set_title(f"{stock_code} {label}（紅漲綠跌｜最新 {closes[-1]:,.2f}）")
+            ax.set_ylabel("價格")
+            ax.grid(True, linestyle="--", alpha=0.4)
+            if ax.get_legend_handles_labels()[0]:
+                ax.legend(loc="upper left", fontsize=8)
+
+            date_labels = [d.strftime("%m/%d") if resample_rule != "ME" else d.strftime("%y/%m") for d in ohlc.index]
+            step = max(1, len(xs) // 7)
+            tick_pos = xs[::step]
+            tick_labels = [date_labels[i] for i in tick_pos]
+
+            if ax_vol is not None:
+                vols = ohlc["Volume"].fillna(0).to_numpy(dtype=float)
+                ax_vol.bar(xs, vols, width=0.62, color=colors, alpha=0.65)
+                ax_vol.set_ylabel("成交量")
+                ax_vol.grid(True, linestyle="--", alpha=0.3)
+                ax_vol.set_xticks(tick_pos)
+                ax_vol.set_xticklabels(tick_labels, rotation=0, fontsize=8)
+                ax.tick_params(axis="x", labelbottom=False)
+            else:
+                ax.set_xticks(tick_pos)
+                ax.set_xticklabels(tick_labels, rotation=0, fontsize=8)
 
             buf = io.BytesIO()
-            fig.savefig(buf, format="png", bbox_inches="tight")
+            fig.savefig(buf, format="png", dpi=130, bbox_inches="tight")
             fig.clear()
             buf.seek(0)
             charts.append((label, buf.getvalue()))
@@ -86,6 +166,7 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     stock_code = await _resolve_ticker_async(context.args[0])
+    processing_msg = await msg.reply_text(f"⏳ 正在載入【{stock_code}】即時行情與 K 線圖...")
     try:
         # Offload blocking yfinance call to thread
         loop = asyncio.get_running_loop()
@@ -103,6 +184,10 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return t, h, i
             
         stock, hist, info = await loop.run_in_executor(None, fetch_data)
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
 
         if hist.empty:
             await msg.reply_text(f"⚠️ 無法找到 {stock_code} 的股價數據，請確認股票代碼是否正確。")
@@ -164,10 +249,14 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         charts = await loop.run_in_executor(None, generate_stock_charts, stock_code, hist)
         for label, chart_bytes in charts:
             if hasattr(msg, "reply_photo"):
-                await msg.reply_photo(photo=chart_bytes, caption=f"📊 {label}")
+                await msg.reply_photo(photo=chart_bytes, caption=f"📊 {stock_code} {label}")
 
     except Exception as e:
         logger.error(f"Stock info error: {e}")
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
         await msg.reply_text(f"❌ 查詢股價時發生錯誤：{str(e)}")
 
 async def safe_reply_news(update: Any, text: str):

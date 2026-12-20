@@ -2,6 +2,33 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.25.0] - 2026-12-20
+
+### ✨ 真實 OHLC K 線圖、UX 瘦身、安全加固與衛生清理（完成 Impeccable × EGM 全部改善）
+- **升級真實 OHLC K 線圖與成交量圖 (`handlers/stock_cmds.py`)**：
+  - `generate_stock_charts` 由收盤均價折線圖全面升級為真實 **OHLC K 線柱體（台股紅漲綠跌）＋ MA5/MA20 均線 ＋ 成交量副圖**，補上價格 y 軸標籤、日期刻度與照片 caption 股號。
+  - `stock_info` (`/s`) 新增載入提示訊息並於完成或例外時正確刪除。
+- **UX 瘦身與漸進式揭露 (`handlers/general.py`, `handlers/ai_cmds.py`)**：
+  - `/start` / `/help` 精簡為任務分組式導覽並附上投資研究免責聲明；常駐 `ReplyKeyboardMarkup` 由 5×2（10 顆硬編碼股號）縮減為 1×4 精簡列；`BotCommand` 選單由 38 個扁平指令收斂為 16 個核心指令（所有指令別名仍於 `main.py` 註冊可用）。
+  - 移除 `handlers/general.py` 中遮蔽共用函式的重複 `split_telegram_text`，並為 `PROMPT_CACHE` 加入 2,000 筆 FIFO 上限。
+  - `/backtest`、`/backtest_status`、`/ai2health` 改用 `format_card()` 呈現，取代裸 Markdown JSON 區塊。
+- **Telegram Formatter 防護 (`tools/telegram_formatter.py`)**：
+  - `sanitize_telegram_markdown` 於處理底線與星號前保護 code block、inline code 與 URL，避免破壞連結與程式碼。
+- **檔案解析、快取與記憶體加固 (`tools/file_intel.py`, `tools/cache_util.py`, `tools/tw_institutional.py`, `tools/transmission.py`, `ai_core.py`, `requirements.txt`)**：
+  - `tools/file_intel.py` 攔截高風險巨集/腳本/壓縮副檔名，新增 `.xlsx` 解壓縮炸彈上限（50MB / 200 項）並使用 `with pd.ExcelFile(...)` 確實關閉句柄；`requirements.txt` 補上 `tabulate`。
+  - `tools/cache_util.py` 修正 `TTLCache.set` 先檢查鍵是否存在才淘汰舊項，並為 `get_stale` 支援選填 `max_stale_seconds`。
+  - `tools/tw_institutional.py` 改用 `_atomic_write_json()` 暫存檔原子替換寫入磁碟快取。
+  - `tools/transmission.py` 改用執行緒安全 `TTLCache`。
+  - `ai_core.py`：`clear_context()` 改優先呼叫 `MemorySaver.delete_thread` 並清理 `storage`/`writes`/`blobs` 與 `session_last_active`；移除系統提示詞中硬編碼的單季營收錨點。
+- **數值與安全邊界修正 (`tools/stock_analysis.py`, `tools/tw_tenders.py`)**：
+  - 修正 DCF 計算中將合法 `0.0`（如 `beta=0`、`tax_rate=0`、`growth=0`）覆寫為預設值的 falsy-zero 問題。
+  - `tools/tw_tenders.py` 的 `_format_currency(None)` 回傳 `"未公開"`（區分 `0 元`）。
+- **部署、文件與死碼清理 (`docker-run.sh`, `.dockerignore`, `.gitignore`, `config.py`, `.env.example`, `README.md`, `AGENTS.md`)**：
+  - 移除 `docker-run.sh` 直接 `source .env` 的 shell 執行風險；擴充 `.dockerignore` 排除快取/日誌/測試/衝突檔；`.gitignore` 補上 `.yfinance_update.lock` 與 `*.sync-conflict-*`。
+  - 刪除無引用之根目錄死碼 `news.py`、`config.py` 未使用的 `FONT_URL` 與洩漏暫存目錄的 `TEMP_DIR`。
+  - 補齊 `.env.example` 缺漏的現役環境變數；修正 `README.md` `/broker` 為 Top 5 與 `AGENTS.md` 章節編號、模組清單與 `py_compile` 指令。
+  - 更新 `tests/test_upstream_upgrades.py` 版本斷言至 `2.25.0` / `2026-12-20`。
+
 ## [2.24.0] - 2026-12-20
 
 ### 🔧 P1 功能缺陷修復、UX 改善與容器營運補強

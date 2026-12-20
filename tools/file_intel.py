@@ -15,6 +15,7 @@ import io
 import logging
 import re
 import threading
+import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -97,8 +98,12 @@ def identify_file_type(content: bytes) -> Dict[str, Any]:
 DANGEROUS_EXTENSIONS = {
     ".exe", ".msi", ".dll", ".so", ".dylib", ".bin", ".elf",
     ".sh", ".bash", ".zsh", ".bat", ".cmd", ".ps1", ".vbs",
-    ".apk", ".dex", ".jar", ".com", ".scr", ".pif"
+    ".apk", ".dex", ".jar", ".com", ".scr", ".pif",
+    ".xlsm", ".xltm", ".docm", ".pptm", ".html", ".htm", ".svg", ".xml", ".js", ".py", ".zip",
 }
+
+_MAX_XLSX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MB zip-bomb cap
+_MAX_XLSX_ENTRIES = 200
 
 
 def check_file_safety(detection: Dict[str, Any], file_name: str = "") -> Tuple[bool, str]:
@@ -242,27 +247,43 @@ def extract_csv_content(content: bytes, max_rows: int = 1000) -> Dict[str, Any]:
 
 
 def extract_excel_content(content: bytes, max_sheets: int = 3) -> Dict[str, Any]:
-    """Safely parse Excel (XLSX / XLS) spreadsheet and extract sheet summaries."""
+    """Safely parse Excel (XLSX / XLS) spreadsheet with zip-bomb guard and proper handle closing."""
     try:
-        excel_file = pd.ExcelFile(io.BytesIO(content))
-        sheet_names = excel_file.sheet_names
+        # Guard OOXML (.xlsx) zip archives against decompression bombs
+        if zipfile.is_zipfile(io.BytesIO(content)):
+            with zipfile.ZipFile(io.BytesIO(content)) as zf:
+                infos = zf.infolist()
+                if len(infos) > _MAX_XLSX_ENTRIES:
+                    return {
+                        "success": False,
+                        "error": f"Excel 檔案內部項目過多（{len(infos)} > {_MAX_XLSX_ENTRIES}），已攔截以策安全。",
+                    }
+                total_uncompressed = sum(info.file_size for info in infos)
+                if total_uncompressed > _MAX_XLSX_UNCOMPRESSED_BYTES:
+                    return {
+                        "success": False,
+                        "error": "Excel 解壓縮後體積超過 50MB 安全上限，已攔截以策安全。",
+                    }
 
-        sections = [f"📈 **活頁簿工作表**：共 {len(sheet_names)} 個（{', '.join(sheet_names)}）\n"]
+        with pd.ExcelFile(io.BytesIO(content)) as excel_file:
+            sheet_names = excel_file.sheet_names
 
-        for s_idx, sheet in enumerate(sheet_names[:max_sheets]):
-            df = excel_file.parse(sheet, nrows=500)
-            if df.empty:
-                continue
-            rows, cols = df.shape
-            try:
-                table_str = df.head(12).to_markdown(index=False)
-            except Exception:
-                table_str = df.head(12).to_string(index=False)
+            sections = [f"📈 **活頁簿工作表**：共 {len(sheet_names)} 個（{', '.join(sheet_names)}）\n"]
 
-            sections.append(
-                f"### 工作表 [{sheet}] ({rows} 列 x {cols} 欄):\n"
-                f"{table_str}\n"
-            )
+            for s_idx, sheet in enumerate(sheet_names[:max_sheets]):
+                df = excel_file.parse(sheet, nrows=500)
+                if df.empty:
+                    continue
+                rows, cols = df.shape
+                try:
+                    table_str = df.head(12).to_markdown(index=False)
+                except Exception:
+                    table_str = df.head(12).to_string(index=False)
+
+                sections.append(
+                    f"### 工作表 [{sheet}] ({rows} 列 x {cols} 欄):\n"
+                    f"{table_str}\n"
+                )
 
         full_text = "\n".join(sections).strip()
         return {

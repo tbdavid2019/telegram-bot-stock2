@@ -8,11 +8,8 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
-# 載入 .env 檔案
-source .env
-
-# 檢查必要的環境變數
-if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+# 安全檢查 TELEGRAM_BOT_TOKEN（不直接 source .env，避免特殊字元或指令注入）
+if ! grep -Eq '^TELEGRAM_BOT_TOKEN=.+' .env; then
     echo "❌ 錯誤：TELEGRAM_BOT_TOKEN 未設定"
     exit 1
 fi

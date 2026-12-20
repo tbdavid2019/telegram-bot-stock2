@@ -18,10 +18,11 @@ from tools.telegram_formatter import safe_reply_formatted, split_telegram_text
 
 logger = logging.getLogger(__name__)
 
-# Prompt cache to keep Telegram callback_data strictly <= 64 bytes
+# Prompt cache to keep Telegram callback_data strictly <= 64 bytes (bounded FIFO)
 PROMPT_CACHE: dict[str, str] = {}
-BOT_VERSION = "2.23.0"
-BOT_RELEASE_DATE = "2026-11-17"
+_PROMPT_CACHE_MAX_SIZE = 2000
+BOT_VERSION = "2.25.0"
+BOT_RELEASE_DATE = "2026-12-20"
 
 
 def build_help_update_stamp() -> str:
@@ -34,6 +35,9 @@ def cache_prompt(prompt_text: str) -> str:
     """Cache prompt text and return short key for Telegram callback_data (<= 64 bytes limit)."""
     h = hashlib.md5(prompt_text.encode("utf-8")).hexdigest()[:12]
     key = f"p:{h}"
+    if key not in PROMPT_CACHE and len(PROMPT_CACHE) >= _PROMPT_CACHE_MAX_SIZE:
+        oldest_key = next(iter(PROMPT_CACHE))
+        PROMPT_CACHE.pop(oldest_key, None)
     PROMPT_CACHE[key] = prompt_text
     return key
 
@@ -159,84 +163,35 @@ def generate_followup_keyboard(
 
 
 def _build_start_message_and_keyboard(reset_notice: bool = True):
-    """Build the onboarding/help message and keyboard. Kept side-effect free for /help."""
-    notice = "*(您的對話記憶已重置，現在是一個全新的開始)*\n\n" if reset_notice else "*(提示：您的目前對話記憶未受影響；如需重置請輸入 `/new`)*\n\n"
+    """Build a concise, scannable onboarding/help message and compact keyboard."""
+    notice = "*(對話記憶已重置)*" if reset_notice else "*(保留目前對話記憶；重置請用 `/new`)*"
     help_message = (
-        "🎉 **歡迎使用 DAVID888 股票資訊與 AI 投資分析機器人！**\n\n"
-        f"{build_help_update_stamp()}\n\n"
-        f"{notice}"
-        "💬 **自然語言智能對話（直接傳送文字即可）**：\n"
-        "機器人已整合量化模型、2MD 全網情報、即時股價、技術指標與新聞。您可以像與研究員對話一樣直接詢問：\n"
-        "  • 📐 *「TSLA 目前符合 Minervini SEPA 突破與 Stage 2 嗎？」*\n"
-        "  • 💰 *「幫我計算 AAPL 的五年 DCF 內在價值與合理價」*\n"
-        "  • 🏢 *「台積電 2330 最近外資與投信連買幾天？三大法人買賣超如何？」*\n"
-        "  • 📊 *「分析 NVDA 的 Fama-French 多因子模型與超額報酬 Alpha 歸因」*\n"
-        "  • 🗓️ *「NVDA 下週財報預期與過去四季驚喜度如何？」*\n"
-        "  • 🏛️ *「巴菲特和段永平最近有買進或加減持哪檔股票？(13F持倉)」*\n"
-        "  • 🕵️ *「查詢 TSLA 最近的高階經理人內部人買賣 (Form 4)」*\n"
-        "  • 🚀 *「分析 GME 的做空比率與軋空 (Short Squeeze) 風險」*\n"
-        "  • 👑 *「今天台股有哪些多模型共振推薦強勢股？」*\n"
-        "  • 🛡️ *「現在大盤整體風險如何？建議幾成持股曝險？」*\n"
-        "  • 🧠 *「查詢 Google TimesFM 5 日預測與高盈虧比排行」*\n"
-        "  • 🏢 *「台積電 2330 最近有哪些券商主力分點在大量買超？」*\n"
-        "  • 🔮 *「Polymarket 現在對聯準會 9 月降息的真實機率是多少？」*\n"
-        "  • ⚔️ *「漢翔在標案上主要競爭對手是誰？勝率如何？(公標案宿敵雷達)」*\n"
-        "  • 🥊 *「比對漢翔與亞航的標案勝負，誰的勝場與勝率比較高？」*\n"
-        "  • 🏛️ *「國防部空軍司令部的主要得標承包商有哪些？」*\n"
-        "  • 📢 *「國防部近期公開招標標案有哪些？(或查詢採購預告)」*\n"
-        "  • 🛡️ *「中鼎或漢翔有沒有被政府停權或名列採購法黑名單？」*\n"
-        "  • 📰 *「台積電 2330.TW 最近有什麼重大新聞與基本面評估」*\n\n"
-        "📎 **智慧文件與對帳單解析（Google Magika 驅動）**：\n"
-        "直接在聊天室發送 **PDF 財報/研報**、**CSV/Excel 投資對帳單與數據表** 或 **TXT 文件**（可附帶文字備註）：\n"
-        "  • 🛡️ 透過 **Google Magika** 進行 100% 本地深層格式識別與安全檢測，阻截可執行檔偽裝。\n"
-        "  • 🤖 AI 專家將為您自動萃取報表數據，深度解析財務體質、營運亮點與資產配置建議！\n\n"
-        "📌 **專屬量化與委員會指令速查**：\n"
-        "• `/pick` - 👑 多模型交集共振焦點選股推薦 (四重共振 ∩ 雙ML ∩ 高盈虧比)\n"
-        "• `/macro [tw|us]` - 🛡️ 大盤風控制度、均線連動與建議部位曝險指南 (0%~100%)\n"
-        "• `/tfm [top|bear]` - 🧠 Google TimesFM 3.0 時序大模型預測與真實盈虧比排行\n"
-        "• `/xt [指數]` - 🗡️ 玄鐵重劍 MA60/120 季線半年線波段回踩買點推薦\n"
-        "• `/broker <股票代碼>` - 🏢 查詢個股近 20 日券商主力關鍵分點進出排行 (範例：`/broker 2330.TW`)\n"
-        "• `/cal [earn|econ|fed|comm]` - 📅 全球總經、美股重磅財報與 CME 利率行事曆\n"
-        "• `/pm [關鍵字]` - 🔮 Polymarket 預測市場前瞻機率與總經政策定價 (範例：`/pm fed`、`/pm recession`)\n"
-        "• `/chain [主題]` - ⛓️ AI 產業價值鏈拓撲圖譜 (CPO/CoWoS/散熱/算力/ODM) 或金融傳導鏈 (範例：`/chain cpo`、`/chain cooling`)\n"
-        "• `/tribull` - 🏆 三大時序模型 (TimesFM ∩ Timestral ∩ MOIRAI) 同步看漲共識焦點榜\n"
-        "• `/discovery` - 🛰️ 產業前沿論文學術突破與台美股映射受惠池雷達\n"
-        "• `/xray [代碼1,代碼2,...]` - 🩻 多市場投資組合風險 X 光片與歐拉風險貢獻 (Euler PCV%) (範例：`/xray 2330.TW,NVDA,2317.TW`)\n"
-        "• `/optimize [代碼1,代碼2,...]` - ⚖️ ADMM 非對稱換手率投資組合權重最佳化配置 (範例：`/optimize 2330.TW,NVDA,2317.TW`)\n"
-        "• `/history <股票代碼>` - 📈 個股歷史量化預測目標價與三大法人買賣超軌跡 (範例：`/history 2330.TW`)\n"
-        "• `/canary` - 🐤 8 大上游核心資料源金絲雀健康度與連線延遲監控\n"
-        "• `/podcast` - 🎙️ 頂級財經與科技 Podcast 話題熱榜與最新單集 AI 摘要\n"
-        "• `/watchlist` - ⭐ DuckDB 雲端自選股跨模型同步追蹤清單\n"
-        "• `/hot [來源]` - 🔥 財聯社/華爾街見聞/雪球即時快訊 (範例：`/hot` 或 `/hot wallstreetcn`)\n"
-        "• `/chip 股票代碼` - 🏢 台股三大法人買賣超、連買連賣與主力分點 (範例：`/chip 2330.TW`)\n"
-        "• `/ff 股票代碼` - 📊 Fama-French 多因子風險歸因與 Alpha (範例：`/ff NVDA`)\n"
-        "• `/sepa 股票代碼` - 📐 Minervini SEPA 8 項趨勢模板與 VCP 篩選 (範例：`/sepa TSLA`)\n"
-        "• `/val 股票代碼` - 💰 五年 DCF 內在價值與 WACC 敏感度 (範例：`/val AAPL`)\n"
-        "• `/earn 股票代碼` - 🗓️ 財報日期、共識預估與四季驚喜紀錄 (範例：`/earn NVDA`)\n"
-        "• `/corr 股票1,股票2,...` - 🔗 90 日相關係數與 S&P 500 Beta (範例：`/corr TSLA,NVDA,AAPL`)\n"
-        "• `/ai2 股票代碼[,股票代碼] [cash=金額]` - 🏛️ 16 位投資大師 AI 對沖基金委員會與圓桌辯論 (範例：`/ai2 NVDA,TSLA cash=50000`)\n"
-        "  可加 `cash=50000 analysts=warren_buffett,decision_model rounds=3 point_in_time=true`；完整回測使用 `/backtest`。\n"
-        "• `/roundtable 股票代碼 JSON` - 🗣️ 使用預先計算的分析師訊號執行獨立圓桌辯論\n"
-        "• `/backtest RUN_ID 股票代碼[,股票代碼] 起始日 結束日` - 🧪 執行或續接 point-in-time 回測網格\n"
-        "• `/backtest_status RUN_ID` - 📋 讀取已保存的回測結果\n"
-        "• `/ai2health` - 💓 查詢 AI Hedge Fund API v2 健康狀態\n"
-        "• `/s 股票代碼` - 📈 查詢即時股價與 日/週/月 K 線圖 (範例：`/s 2330.TW`)\n"
-        "• `/p 股票代碼` - 🔮 Prophet 時間序列預測未來 5 天股價區間 (範例：`/p META`)\n"
-        "• `/n 股票代碼或公司名` - 📰 智慧檢索台美股即時財經新聞 (範例：`/n 2330`、`/n 台積電`、`/n TSLA`)\n"
-        "• `/new` 或 `/clear` - 🧹 清空對話記憶開啟全新對話 (3 天無互動亦會自動重置)\n"
-        "• `/h` - 🛠️ 顯示其他外部量化預測工具連結\n"
-        "• `/start` - 🔄 重置記憶並顯示此說明選單\n"
-        "• `/help` - 📖 顯示此說明選單（保留目前對話記憶）"
+        "📊 **DAVID888 AI 投資研究助理**\n"
+        f"{build_help_update_stamp()} ｜ {notice}\n\n"
+        "💬 **直接輸入問題即可開始**（不用記指令）\n"
+        "• `2330 最近外資與投信連買幾天？`\n"
+        "• `幫我算 AAPL 的 DCF 合理價`\n"
+        "• `漢翔在政府標案有哪些主要對手？`\n"
+        "• 直接上傳 **PDF / CSV / Excel / TXT** 財報或對帳單分析\n\n"
+        "⚡ **核心常用指令**\n"
+        "• `/s 代號` 行情與日/週/月 K 線 ｜ `/p 代號` Prophet 5 日預測\n"
+        "• `/n 代號或公司名` 新聞 ｜ `/hot [cls|wallstreetcn|fx]` 快訊\n"
+        "• `/sepa` 趨勢模板 ｜ `/val` DCF ｜ `/earn` 財報 ｜ `/corr` 相關性\n"
+        "• `/chip` 三大法人 ｜ `/broker` 主力分點 ｜ `/ff` 多因子 Alpha\n\n"
+        "🧠 **量化選股、風控與 AI 委員會**\n"
+        "• `/pick` 共振選股 ｜ `/macro` 大盤風控 ｜ `/tfm [top|bear]` TimesFM 3.0\n"
+        "• `/xt` 玄鐵回踩 ｜ `/tribull` 三模型共識 ｜ `/chain [主題]` 產業鏈\n"
+        "• `/xray` 組合風險 ｜ `/optimize` 權重最佳化 ｜ `/pm [主題]` 預測市場\n"
+        "• `/ai2 代號 [cash=金額]` 16 位大師圓桌辯論\n\n"
+        "🛠️ **進階與工具**：`/cal` `/history` `/discovery` `/podcast` `/watchlist` `/canary` `/trans` `/roundtable` `/backtest` `/ai2health` `/h`\n"
+        "🔄 `/new` 清空記憶 ｜ `/help` 查看說明（不清記憶）\n\n"
+        "⚠️ *所有分析與數據僅供研究參考，不構成投資建議。*"
     )
     keyboard = ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton("/pick"), KeyboardButton("/macro")],
-            [KeyboardButton("/tfm top"), KeyboardButton("/xt")],
-            [KeyboardButton("/broker 2330.TW"), KeyboardButton("/cal")],
-            [KeyboardButton("/pm fed"), KeyboardButton("/chain 聯準會降息")],
-            [KeyboardButton("/new"), KeyboardButton("/ai2 NVDA")]
+            [KeyboardButton("/pick"), KeyboardButton("/macro"), KeyboardButton("/tfm top"), KeyboardButton("/help")],
         ],
-        resize_keyboard=True
+        resize_keyboard=True,
     )
     return help_message, keyboard
 
@@ -274,25 +229,6 @@ async def tools_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🏛️ AI 對沖基金 (16位投資大師與圓桌辯論)：[點擊使用](https://hedgeapi.afpicapital.com/docs)"
     )
     await update.message.reply_text(message, parse_mode="Markdown")
-
-
-def split_telegram_text(text: str, limit: int = 3900) -> list[str]:
-    """Split long output into chunks strictly within Telegram 4096 char limit."""
-    if len(text) <= limit:
-        return [text]
-    chunks = []
-    remaining = text
-    while len(remaining) > limit:
-        split_at = remaining.rfind("\n\n", 0, limit)
-        if split_at < limit // 2:
-            split_at = remaining.rfind("\n", 0, limit)
-        if split_at < limit // 2:
-            split_at = limit
-        chunks.append(remaining[:split_at].rstrip())
-        remaining = remaining[split_at:].lstrip()
-    if remaining:
-        chunks.append(remaining)
-    return chunks
 
 
 async def safe_reply_chunks(message, text: str, reply_markup=None):
@@ -653,43 +589,21 @@ async def callback_prompt_handler(update: Update, context: ContextTypes.DEFAULT_
 
 async def reset_commands(application: Application):
     commands = [
-        BotCommand("start", "啟動機器人與重置對話記憶"),
+        BotCommand("start", "啟動機器人並重置對話記憶"),
+        BotCommand("help", "顯示功能說明（保留對話記憶）"),
         BotCommand("new", "清空對話記憶開啟全新對話"),
-        BotCommand("clear", "清空對話記憶開啟全新對話"),
-        BotCommand("pick", "多模型交集共振焦點選股推薦 (四重共振/雙ML)"),
-        BotCommand("macro", "大盤總體風控制度與建議部位曝險指南"),
-        BotCommand("tfm", "Google TimesFM 3.0 時序大模型預測與盈虧比"),
-        BotCommand("xt", "玄鐵重劍 MA60/120 均線波段回調買點"),
-        BotCommand("broker", "查詢個股近 20 日券商主力關鍵分點進出"),
-        BotCommand("cal", "全球總經/美股重磅財報/CME 利率行事曆"),
-        BotCommand("chain", "AI 產業價值鏈拓撲圖譜 (CPO/CoWoS/散熱/算力/ODM)"),
-        BotCommand("trans", "金融邏輯傳導鏈分析 (因果流程圖)"),
-        BotCommand("tribull", "TimesFM ∩ Timestral ∩ MOIRAI 三模型看漲共識"),
-        BotCommand("discovery", "產業前沿論文學術突破與標的映射雷達"),
-        BotCommand("xray", "多市場投資組合風險 X 光片與歐拉波動貢獻"),
-        BotCommand("optimize", "ADMM 非對稱換手率投資組合權重最佳化"),
-        BotCommand("history", "個股歷史量化預測與法人籌碼軌跡"),
-        BotCommand("canary", "8大上游資料源金絲雀健康度與延遲監控"),
-        BotCommand("podcast", "頂級財經與科技 Podcast 話題熱榜與情報"),
-        BotCommand("watchlist", "DuckDB 雲端自選股跨模型預測監控清單"),
-        BotCommand("pm", "Polymarket 預測市場前瞻機率與總經定價"),
-        BotCommand("hot", "即時重大財經快訊 (財聯社/華爾街見聞)"),
-        BotCommand("chip", "台股三大法人買賣超與連買連賣籌碼分析"),
-        BotCommand("ff", "Fama-French 多因子風險歸因與 Alpha"),
-        BotCommand("ai2", "16位投資大師圓桌辯論 (AI對沖基金)"),
-        BotCommand("roundtable", "使用預先訊號執行獨立圓桌辯論"),
-        BotCommand("backtest", "執行或續接 point-in-time 回測網格"),
-        BotCommand("backtest_status", "查詢已保存的回測結果"),
-        BotCommand("ai2health", "查詢 AI Hedge Fund API v2 健康狀態"),
-        BotCommand("s", "查詢即時股價和日/週/月 K 線圖"),
-        BotCommand("p", "Prophet 模型預測未來 5 天股價"),
-        BotCommand("sepa", "Minervini SEPA 趨勢模板與 VCP 分析"),
-        BotCommand("val", "五年 DCF 內在價值與 WACC 敏感度"),
-        BotCommand("earn", "財報日期與四季盈餘驚喜簡報"),
-        BotCommand("corr", "多股相關係數與 S&P 500 Beta"),
-        BotCommand("n", "智慧檢索台美股即時財經新聞 (支援代碼與中文名)"),
-        BotCommand("ny", "智慧檢索台股即時財經新聞 (別名)"),
-        BotCommand("h", "顯示量化預測工具連結"),
-        BotCommand("help", "顯示完整功能說明與指令表")
+        BotCommand("s", "即時行情與日/週/月 K 線圖"),
+        BotCommand("p", "Prophet 5 日股價預測"),
+        BotCommand("n", "智慧檢索台美股財經新聞"),
+        BotCommand("hot", "即時重大財經快訊 (cls/wcn/fx)"),
+        BotCommand("sepa", "SEPA 趨勢模板與 VCP 篩選"),
+        BotCommand("val", "五年 DCF 內在價值與估值"),
+        BotCommand("chip", "台股三大法人買賣超籌碼"),
+        BotCommand("broker", "台股主力券商關鍵分點 (Top 5)"),
+        BotCommand("pick", "多模型交集共振焦點選股"),
+        BotCommand("macro", "大盤風控制度與建議部位曝險"),
+        BotCommand("tfm", "Google TimesFM 3.0 預測排行"),
+        BotCommand("pm", "Polymarket 預測市場前瞻機率"),
+        BotCommand("ai2", "16 位投資大師圓桌辯論"),
     ]
     await application.bot.set_my_commands(commands)

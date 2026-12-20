@@ -252,8 +252,18 @@ def sanitize_telegram_markdown(text: str) -> str:
     text = re.sub(r"(?<!\*)\*([ \t]+)([^\*\n]+?)\*(?!\*)", r"*\2*", text)
     text = re.sub(r"(?<!\*)\*([^\*\n]+?)([ \t]+)\*(?!\*)", r"*\1*", text)
 
-    # 3. Escape intra-word underscores (e.g. 魏_家, action_decision, 2330_TW)
-    # In Telegram Markdown v1, single underscores trigger italics. If unclosed, it fails entity parsing.
+    # 3. Protect code blocks, inline code, and URLs before escaping underscores / balancing '*'
+    protected: List[str] = []
+
+    def _protect(match):
+        protected.append(match.group(0))
+        return f"\x00P{len(protected) - 1}\x00"
+
+    text = re.sub(r"```[\s\S]*?```", _protect, text)
+    text = re.sub(r"`[^`\n]*`", _protect, text)
+    text = re.sub(r"https?://[^\s\)\]>]+", _protect, text)
+
+    # Escape intra-word underscores (e.g. 魏_家, action_decision, 2330_TW) outside code & URLs
     text = re.sub(r"(?<=[^\s_])_(?=[^\s_])", r"\_", text)
 
     # 4. Fix bold headers like '💡 **【標題】**' to ensure no trailing orphan asterisks on the same line
@@ -262,23 +272,22 @@ def sanitize_telegram_markdown(text: str) -> str:
     # 5. Clean up redundant dividers
     text = re.sub(r"^\s*---\s*$", "", text, flags=re.MULTILINE)
 
-    # 6. Handle unclosed code blocks (```)
+    # 6. Check unclosed asterisks outside protected spans
+    if text.count("*") % 2 != 0:
+        text += "*"
+
+    # Restore protected spans
+    for idx, original in enumerate(protected):
+        text = text.replace(f"\x00P{idx}\x00", original)
+
+    # 7. Handle unclosed code blocks (```) and inline code (`)
     if text.count("```") % 2 != 0:
         text += "\n```"
-
-    # 7. Check unclosed inline code (`) outside of ``` blocks
     non_code_blocks = re.sub(r"```[\s\S]*?```", "", text)
     if non_code_blocks.count("`") % 2 != 0:
         text += "`"
 
-    # 8. Check unclosed asterisks outside code
-    clean_for_asterisk = re.sub(r"```[\s\S]*?```", "", text)
-    clean_for_asterisk = re.sub(r"`[^`]*`", "", clean_for_asterisk)
-    if clean_for_asterisk.count("*") % 2 != 0:
-        # Odd number of asterisks will crash Telegram parser; append an asterisk to close it
-        text += "*"
-
-    # 9. Collapse multiple blank lines
+    # 8. Collapse multiple blank lines
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
 
     return text

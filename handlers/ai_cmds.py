@@ -16,7 +16,7 @@ from tools.ai_hedge_fund import (
     split_message,
 )
 from tools.wiki import publish_wiki_report
-from tools.telegram_formatter import get_target_message, safe_reply_formatted
+from tools.telegram_formatter import format_card, get_target_message, safe_reply_formatted
 
 logger = logging.getLogger(__name__)
 
@@ -388,7 +388,7 @@ async def backtest_grid(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await processing_msg.delete()
         except Exception:
             pass
-        await safe_reply_markdown(update, f"🧪 **回測網格結果 `{run_id}`**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```")
+        await safe_reply_markdown(update, format_card(f"回測網格結果 {run_id}", json.dumps(data, ensure_ascii=False, indent=2), emoji="🧪"))
     except (TypeError, ValueError, json.JSONDecodeError, HedgeFundAPIError) as exc:
         if processing_msg is not None:
             try:
@@ -420,7 +420,7 @@ async def backtest_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         data = await HedgeFundAPIClient().get_backtest_run(context.args[0])
         await safe_reply_markdown(
             update,
-            f"🧪 **回測 `{context.args[0]}` 狀態**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```",
+            format_card(f"回測 {context.args[0]} 狀態", json.dumps(data, ensure_ascii=False, indent=2), emoji="🧪"),
         )
     except HedgeFundAPIError as exc:
         await msg.reply_text(f"❌ 查詢回測失敗：{exc}")
@@ -446,7 +446,7 @@ async def ai2_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data["registry_status"] = registry
         except Exception as reg_exc:
             logger.debug("AI2 registry status skipped: %s", reg_exc)
-        await safe_reply_markdown(update, f"💓 **AI Hedge Fund API**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```")
+        await safe_reply_markdown(update, format_card("AI Hedge Fund API 健康狀態", json.dumps(data, ensure_ascii=False, indent=2), emoji="💓"))
     except HedgeFundAPIError as exc:
         await msg.reply_text(f"❌ AI Hedge Fund API 健康檢查失敗：{exc}")
     except Exception as exc:
