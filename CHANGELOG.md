@@ -2,6 +2,33 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.24.0] - 2026-12-20
+
+### 🔧 P1 功能缺陷修復、UX 改善與容器營運補強
+- **修復已知功能 Bug**：
+  - `tools/stockdata_quant.py`：修正 `fetch_company_network` 中 `.replace(".TW", "").replace(".TWO", "")` 順序錯誤（避免 `6488.TWO` 被誤截為 `6488O`）；`fetch_clef_stock_verdict` 與 `fetch_portfolio_risk_xray` 改走共用 `_post_json()` 以正確帶上 `STOCKDATA_API_KEY`；修正 `format_macro_regime_markdown` 不再將合法 `0.0` 曝險值吞掉。
+  - `tools/cache_util.py` & `tools/stockdata_quant.py`：為 `TTLCache` 新增 `delete(key)`，並於 `manage_watchlist_item` 新增/刪除自選股成功後立即清除 `_watchlist_cache`。
+  - `tools/news.py`：補上 `"investing_forex"` 至 `NEWSNOW_SOURCES`，修復 `/hot fx` 與 `/hot forex` 靜默退回財聯社的問題。
+  - `tools/stock.py`：移除 `_TW_NAME_TO_CODE.get(ticker)` 錯誤方向查詢，並將 `.replace(".TWO", "")` 置於 `.replace(".TW", "")` 之前。
+  - `handlers/stock_cmds.py` & `news.py`：修正 Yahoo 新聞爬蟲去重邏輯（改用 `seen_urls` 集合）；修復 `/tfm bear 2330` 忽略第二個參數股號的問題。
+- **LLM 逾時防護與提示詞修正 (`ai_core.py`)**：
+  - 為 `primary_llm` 與 `fallback_llm` 明確設定 `timeout=30, max_retries=1`，避免上游無回應時長時間卡死 worker 執行緒。
+  - 修正系統提示詞中的 `14 Legend Investor` 過時數字為 `16 Legend Investor`。
+- **日誌與啟動退出碼 (`main.py`)**：
+  - `logging.basicConfig` 加入 `force=True` 並改用 `RotatingFileHandler`（5MB × 3 份），修復 `bot.log` 從未寫入的問題；缺少 `TELEGRAM_BOT_TOKEN` 時改為 `sys.exit(1)`。
+- **UX 與格式安全改善 (`handlers/general.py`, `handlers/stock_cmds.py`, `tools/telegram_formatter.py`)**：
+  - 拆分 `/help` (`help_cmd`) 與 `/start`：查指令說明**不再清空對話記憶**。
+  - 移除 `document_message_handler` 未設定 `parse_mode` 所裸露的 `**` / `` ` `` 符號。
+  - `stock_info` 修正 `currentPrice: None` 與浮點 `Volume` 防護，且美股卡片改顯示 `/earn`、`/ff` 按鈕（不再誤放台股專用 `/chip`、`/broker`）。
+  - `format_sepa_card`、`format_dcf_card`、`format_earn_card`、`format_corr_card` 錯誤訊息補齊 `html.escape()`。
+  - `prophet_predict` (`/p`) 結束或失敗時正確刪除「請稍候」暫時訊息。
+  - `safe_reply_formatted` 於 HTML → Markdown fallback 前先剝除 HTML 標籤，避免原始標籤外洩。
+- **Docker 中文字型與 Watchtower Scope 一致化 (`Dockerfile`, `deploy.sh`, `docker-run.sh`, `check_and_update_yfinance.sh`, `handlers/stock_cmds.py`)**：
+  - `Dockerfile` 安裝 `fonts-noto-cjk` 並於 `handlers/stock_cmds.py` 自動偵測並套用 Noto Sans CJK / 系統中文字型（解決圖表方框 `□□□`）。
+  - 統一於 `Dockerfile`、`deploy.sh`、`docker-run.sh` 與 `check_and_update_yfinance.sh` 補上 `com.centurylinklabs.watchtower.scope=stockbot` 標籤。
+- **回歸測試**：
+  - 新增 `tests/test_p1_fixes.py` 驗證上述修復。
+
 ## [2.23.1] - 2026-12-20
 
 ### 🛡️ P0 安全性、穩定性與數值正確性修復（Impeccable × EGM 聯合審查）

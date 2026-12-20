@@ -398,7 +398,8 @@ NEWSNOW_SOURCES = {
     "investing_hk": "Investing.com (繁中焦點快訊)",
     "investing": "Investing.com (全球股市消息)",
     "investing_commodities": "Investing.com (大宗商品)",
-    "investing_bonds": "Investing.com (全球債券與利率)"
+    "investing_bonds": "Investing.com (全球債券與利率)",
+    "investing_forex": "Investing.com (外匯匯率)"
 }
 _newsnow_cache = TTLCache(default_ttl=180.0, max_size=100)
 

@@ -158,15 +158,13 @@ def generate_followup_keyboard(
     return InlineKeyboardMarkup(buttons)
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Reset conversation context
-    thread_id = str(update.effective_chat.id)
-    await clear_context(thread_id)
-
+def _build_start_message_and_keyboard(reset_notice: bool = True):
+    """Build the onboarding/help message and keyboard. Kept side-effect free for /help."""
+    notice = "*(您的對話記憶已重置，現在是一個全新的開始)*\n\n" if reset_notice else "*(提示：您的目前對話記憶未受影響；如需重置請輸入 `/new`)*\n\n"
     help_message = (
         "🎉 **歡迎使用 DAVID888 股票資訊與 AI 投資分析機器人！**\n\n"
         f"{build_help_update_stamp()}\n\n"
-        "*(您的對話記憶已重置，現在是一個全新的開始)*\n\n"
+        f"{notice}"
         "💬 **自然語言智能對話（直接傳送文字即可）**：\n"
         "機器人已整合量化模型、2MD 全網情報、即時股價、技術指標與新聞。您可以像與研究員對話一樣直接詢問：\n"
         "  • 📐 *「TSLA 目前符合 Minervini SEPA 突破與 Stage 2 嗎？」*\n"
@@ -227,7 +225,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• `/n 股票代碼或公司名` - 📰 智慧檢索台美股即時財經新聞 (範例：`/n 2330`、`/n 台積電`、`/n TSLA`)\n"
         "• `/new` 或 `/clear` - 🧹 清空對話記憶開啟全新對話 (3 天無互動亦會自動重置)\n"
         "• `/h` - 🛠️ 顯示其他外部量化預測工具連結\n"
-        "• `/start` 或 `/help` - 🔄 重置記憶並顯示此說明選單"
+        "• `/start` - 🔄 重置記憶並顯示此說明選單\n"
+        "• `/help` - 📖 顯示此說明選單（保留目前對話記憶）"
     )
     keyboard = ReplyKeyboardMarkup(
         keyboard=[
@@ -239,6 +238,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ],
         resize_keyboard=True
     )
+    return help_message, keyboard
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Reset conversation context only on explicit /start
+    thread_id = str(update.effective_chat.id)
+    await clear_context(thread_id)
+    help_message, keyboard = _build_start_message_and_keyboard(reset_notice=True)
+    await update.message.reply_text(help_message, reply_markup=keyboard, parse_mode="Markdown")
+
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Display command guide without wiping active conversation memory."""
+    help_message, keyboard = _build_start_message_and_keyboard(reset_notice=False)
     await update.message.reply_text(help_message, reply_markup=keyboard, parse_mode="Markdown")
 
 
@@ -350,13 +363,14 @@ async def document_message_handler(update: Update, context: ContextTypes.DEFAULT
     if file_size > 20 * 1024 * 1024:
         await message.reply_text(
             f"⚠️ **檔案過大（{file_size / (1024*1024):.1f} MB）**\n\n"
-            f"Telegram 官方限制機器人單次下載上限為 20MB，請壓縮或上傳小於 20MB 的檔案。"
+            f"Telegram 官方限制機器人單次下載上限為 20MB，請壓縮或上傳小於 20MB 的檔案。",
+            parse_mode="Markdown",
         )
         return
 
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
     status_msg = await message.reply_text(
-        f"📥 **接收檔案中**：`{file_name}` ({file_size / 1024:.1f} KB)\n"
+        f"📥 接收檔案中：{file_name} ({file_size / 1024:.1f} KB)\n"
         f"🔍 調用 Google Magika 進行本地深度格式識別與安全檢測..."
     )
 
@@ -389,7 +403,7 @@ async def document_message_handler(update: Update, context: ContextTypes.DEFAULT
                 await status_msg.delete()
             except Exception:
                 pass
-            await message.reply_text(f"❌ **檔案解析未完成**\n\n{res.get('error', '無法擷取有效文字或數據內容')}")
+            await message.reply_text(f"❌ 檔案解析未完成\n\n{res.get('error', '無法擷取有效文字或數據內容')}")
             return
 
         # 3. Extract metadata and prepare LLM prompt
@@ -402,7 +416,7 @@ async def document_message_handler(update: Update, context: ContextTypes.DEFAULT
 
         try:
             await status_msg.edit_text(
-                f"✅ **Google Magika 辨識完成**：`{doc_type}`（識別標籤 `{label}`，置信度 {score:.1%}）\n"
+                f"✅ Google Magika 辨識完成：{doc_type}（識別標籤 {label}，置信度 {score:.1%}）\n"
                 f"🤖 AI 投研專家正在為您進行深度剖析與洞察，請稍候..."
             )
         except Exception:

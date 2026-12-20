@@ -15,12 +15,14 @@ def fetch_yahoo_news(stock_code):
         soup = BeautifulSoup(response.text, "html.parser")
 
         news_links = []
+        seen_urls = set()
         for item in soup.find_all("a", href=True):
             href = item["href"]
             if href.startswith("/"):
                 full_url = f"https://tw.news.yahoo.com{href}"
                 title = item.get_text(strip=True)
-                if title and full_url not in news_links:
+                if title and full_url not in seen_urls:
+                    seen_urls.add(full_url)
                     news_links.append((title, full_url))
 
         valid_news = [(title, url) for title, url in news_links if "news" in url][:5]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import io
 import json
 import logging
@@ -8,6 +9,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import yfinance as yf
 import matplotlib as mpl
+import matplotlib.font_manager as fm
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 import requests
@@ -23,11 +25,21 @@ except Exception:
         import hashlib
         return f"p:{hashlib.md5(prompt_text.encode('utf-8')).hexdigest()[:12]}"
 
-# Setup Font (run once at import time or lazily)
+# Setup CJK-capable font for charts (matches Dockerfile fonts-noto-cjk + macOS fallbacks)
 try:
-    # Use config-defined font setup or robust system fallback
-    mpl.rc("font", family="sans-serif") 
-    # Proper font setup logic can be here
+    _preferred_fonts = (
+        "Noto Sans CJK TC",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK JP",
+        "WenQuanYi Zen Hei",
+        "PingFang TC",
+        "Heiti TC",
+        "Microsoft JhengHei",
+    )
+    _available = {f.name for f in fm.fontManager.ttflist}
+    _chosen = [name for name in _preferred_fonts if name in _available]
+    mpl.rc("font", family=_chosen + ["sans-serif"] if _chosen else ["sans-serif"])
+    mpl.rcParams["axes.unicode_minus"] = False
 except Exception:
     pass
 
@@ -96,12 +108,13 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text(f"⚠️ 無法找到 {stock_code} 的股價數據，請確認股票代碼是否正確。")
             return
 
-        current_price = info.get("currentPrice", hist["Close"].iloc[-1])
-        open_price = hist["Open"].iloc[-1]
-        close_price = hist["Close"].iloc[-1]
-        high_price = hist["High"].iloc[-1]
-        low_price = hist["Low"].iloc[-1]
-        volume = hist["Volume"].iloc[-1]
+        raw_price = info.get("currentPrice")
+        current_price = float(raw_price) if raw_price is not None else float(hist["Close"].iloc[-1])
+        open_price = float(hist["Open"].iloc[-1])
+        close_price = float(hist["Close"].iloc[-1])
+        high_price = float(hist["High"].iloc[-1])
+        low_price = float(hist["Low"].iloc[-1])
+        volume = int(float(hist["Volume"].iloc[-1]))
 
         card_content = (
             f"現價/收盤: {current_price:>12,.2f}\n"
@@ -117,19 +130,32 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
             footer="點擊卡片可複製數值；下方快捷鍵深入分析"
         )
 
-        buttons = [
-            [
+        if is_taiwan_stock(stock_code):
+            row1 = [
                 {"text": "📊 SEPA 趨勢分析", "callback_data": cache_prompt(f"/sepa {stock_code}")},
-                {"text": "🏢 三大法人籌碼", "callback_data": cache_prompt(f"/chip {stock_code}")}
-            ],
-            [
+                {"text": "🏢 三大法人籌碼", "callback_data": cache_prompt(f"/chip {stock_code}")},
+            ]
+            row2 = [
                 {"text": "💰 DCF 折現估值", "callback_data": cache_prompt(f"/val {stock_code}")},
-                {"text": "🏢 券商主力分點", "callback_data": cache_prompt(f"/broker {stock_code}")}
-            ],
+                {"text": "🏛️ 券商主力分點", "callback_data": cache_prompt(f"/broker {stock_code}")},
+            ]
+        else:
+            row1 = [
+                {"text": "📊 SEPA 趨勢分析", "callback_data": cache_prompt(f"/sepa {stock_code}")},
+                {"text": "🗓️ 財報預期簡報", "callback_data": cache_prompt(f"/earn {stock_code}")},
+            ]
+            row2 = [
+                {"text": "💰 DCF 折現估值", "callback_data": cache_prompt(f"/val {stock_code}")},
+                {"text": "📈 多因子 Alpha", "callback_data": cache_prompt(f"/ff {stock_code}")},
+            ]
+
+        buttons = [
+            row1,
+            row2,
             [
                 {"text": "🧠 TimesFM 5日預測", "callback_data": cache_prompt(f"/tfm {stock_code}")},
-                {"text": "🛡️ 大盤風控", "callback_data": cache_prompt("/macro")}
-            ]
+                {"text": "🛡️ 大盤風控", "callback_data": cache_prompt("/macro")},
+            ],
         ]
         reply_markup = build_inline_keyboard(buttons)
         await safe_reply_formatted(msg, message, reply_markup=reply_markup)
@@ -185,7 +211,7 @@ def format_sepa_card(res: dict) -> str:
     stock_name = res.get("stock", "")
     if "error" in res and not res.get("rules"):
         err = res.get("error", "")
-        return f"❌ <b>{stock_name} SEPA 分析失敗</b>\n{err}"
+        return f"❌ <b>{html.escape(str(stock_name))} SEPA 分析失敗</b>\n{html.escape(str(err))}"
 
     stage = res.get("stage") or "未確認"
     template_score = res.get("template_score") or "0/8"
@@ -253,7 +279,7 @@ def format_dcf_card(res: dict) -> str:
     stock_name = res.get("stock", "")
     if "error" in res and res.get("method") != "relative_revenue_fallback":
         err = res.get("error", "")
-        return f"❌ <b>{stock_name} DCF 估值失敗</b>\n{err}"
+        return f"❌ <b>{html.escape(str(stock_name))} DCF 估值失敗</b>\n{html.escape(str(err))}"
 
     price = res.get("current_price") or 0.0
     if res.get("method") == "relative_revenue_fallback":
@@ -309,7 +335,7 @@ def format_earn_card(res: dict) -> str:
     stock_name = res.get("stock", "")
     if "error" in res:
         err = res.get("error", "")
-        return f"❌ <b>{stock_name} 財報簡報失敗</b>\n{err}"
+        return f"❌ <b>{html.escape(str(stock_name))} 財報簡報失敗</b>\n{html.escape(str(err))}"
 
     con = res.get("consensus") or {}
     hist = res.get("last_four_quarters") or []
@@ -360,7 +386,7 @@ def format_corr_card(res: dict) -> str:
 
     if "error" in res:
         err = res.get("error", "")
-        return f"❌ <b>多股相關性分析失敗</b>\n{err}"
+        return f"❌ <b>多股相關性分析失敗</b>\n{html.escape(str(err))}"
 
     tickers = res.get("tickers") or []
     obs = res.get("observations") or 0
@@ -614,12 +640,14 @@ async def stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 r = requests.get(url, timeout=6)
                 soup = BeautifulSoup(r.text, "html.parser")
                 news_links = []
+                seen_urls = set()
                 for item in soup.find_all("a", href=True):
                     href = item["href"]
                     if href.startswith("/"):
                         full_url = f"https://tw.news.yahoo.com{href}"
                         title = item.get_text(strip=True)
-                        if title and full_url not in news_links:
+                        if title and full_url not in seen_urls:
+                            seen_urls.add(full_url)
                             news_links.append({"title": title, "link": full_url})
                 tw_news = [it for it in news_links if "news" in it["link"]][:5]
                 if tw_news:
@@ -683,7 +711,7 @@ async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("❌ 請提供股票代碼，例如：/p META 或 /p 2330 或 /p 1476")
         return
     stock_code = await _resolve_ticker_async(context.args[0])
-    await msg.reply_text(f"🔮 正在對【{stock_code}】進行 5 日時間序列預測，請稍候...")
+    processing_msg = await msg.reply_text(f"🔮 正在對【{stock_code}】進行 5 日時間序列預測，請稍候...")
     
     loop = asyncio.get_running_loop()
     
@@ -772,6 +800,10 @@ async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         forecast_text, chart_bytes = await loop.run_in_executor(None, run_prophet)
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
         
         if chart_bytes and forecast_text:
             await msg.reply_photo(photo=chart_bytes, caption=f"📊 {stock_code} 5 Day Forecast")
@@ -780,6 +812,10 @@ async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
              await msg.reply_text(f"❌ 無法取得【{stock_code}】足夠的歷史價格數據以進行 Prophet 預測。")
              
     except Exception as e:
+        try:
+            await processing_msg.delete()
+        except Exception:
+            pass
         await msg.reply_text(f"❌ 預測時發生錯誤：{str(e)}")
 
 # Financial Transmission Chain Analysis (/chain, /trans, /tx)
@@ -1231,7 +1267,12 @@ async def timesfm_predictions_query(update: Update, context: ContextTypes.DEFAUL
     action = raw_action.lower()
     is_bear = "bear" in action or "跌" in action
     is_mode = action in {"", "bullish", "bearish", "top", "看漲", "看跌", "避險"}
-    ticker = None if is_mode or is_bear else await _resolve_ticker_async(raw_action)
+    if (is_mode or is_bear) and len(context.args) >= 2:
+        ticker = await _resolve_ticker_async(context.args[1].strip())
+    elif is_mode or is_bear:
+        ticker = None
+    else:
+        ticker = await _resolve_ticker_async(raw_action)
     title_act = "看跌避險榜" if is_bear else "5日看漲榜"
     processing_msg = await msg.reply_text(f"🧠 正在載入 Google TimesFM 3.0 時序大模型【{title_act}】...")
 

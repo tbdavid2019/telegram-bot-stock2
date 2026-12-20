@@ -74,6 +74,11 @@ class TTLCache:
         """Check if an unexpired key exists."""
         return self.get(key) is not None
 
+    def delete(self, key: str) -> None:
+        """Remove a single entry if present."""
+        with self._lock:
+            self._cache.pop(key, None)
+
     def clear(self) -> None:
         """Clear all entries."""
         with self._lock:

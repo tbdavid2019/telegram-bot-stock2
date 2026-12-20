@@ -153,7 +153,9 @@ primary_llm = ChatOpenAI(
     api_key=LLM_API_KEY or "dummy-key",
     base_url=LLM_BASE_URL,
     temperature=0.1,
-    max_tokens=2048
+    max_tokens=2048,
+    timeout=30,
+    max_retries=1,
 )
 primary_with_tools = primary_llm.bind_tools(main_agent_tools)
 
@@ -164,7 +166,9 @@ if FALLBACK_LLM_API_KEY:
         api_key=FALLBACK_LLM_API_KEY,
         base_url=FALLBACK_LLM_BASE_URL,
         temperature=0.1,
-        max_tokens=2048
+        max_tokens=2048,
+        timeout=30,
+        max_retries=1,
     )
     fallback_with_tools = fallback_llm.bind_tools(main_agent_tools)
     main_llm_with_tools = primary_with_tools.with_fallbacks([fallback_with_tools])
@@ -256,7 +260,7 @@ Users can also upload financial documents and investment data files (PDF 財務�
 3. **輸出架構**：使用 Emoji 粗體標題（如 📊 **【核心財務指標】**、💼 **【持倉結構與曝險評估】**、⚠️ **【潛在風險盲點】**、🎯 **【操作與配置建議】**），結構嚴謹專業。
 
 Specialized macro commands available for users:
-- **/ai2 <ticker>**: AI Hedge Fund 14 Legend Investor Committee & Round Table debate. If a user asks for multi-analyst debate or Warren Buffett / Cathie Wood committee opinions, guide them to try `/ai2 <ticker>`.
+- **/ai2 <ticker>**: AI Hedge Fund 16 Legend Investor Committee & Round Table debate. If a user asks for multi-analyst debate or Warren Buffett / Cathie Wood committee opinions, guide them to try `/ai2 <ticker>`.
 - **/pick**: Multi-model resonance stock screening recommendations (四重共振/雙ML/高盈虧比).
 - **/macro [tw|us]**: Market risk regime and portfolio exposure recommendation (0%~100%).
 - **/tfm [top|bear]**: Google TimesFM 3.0 forecasts & Risk/Reward Ratios.

@@ -1,12 +1,13 @@
 # 使用 Debian slim 基底映像檔 (更好的套件兼容性)
 FROM python:3.13-slim
 
-# 安裝系統依賴 (prophet 需要的編譯工具)
+# 安裝系統依賴 (prophet 需要的編譯工具與圖表中文字型)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     g++ \
     make \
     tzdata \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 # 設定工作目錄
@@ -24,7 +25,8 @@ ENV PYTHONUNBUFFERED=1 \
     TZ=Asia/Taipei
 
 # Watchtower 自動化更新標籤
-LABEL com.centurylinklabs.watchtower.enable="true"
+LABEL com.centurylinklabs.watchtower.enable="true" \
+      com.centurylinklabs.watchtower.scope="stockbot"
 
 # 直接啟動 Python 程式
 CMD ["python", "main.py"]

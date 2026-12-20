@@ -145,7 +145,10 @@ def format_macro_regime_markdown(data: Dict[str, Any]) -> str:
     market_code = str(data.get("requested_market") or data.get("market") or "US").upper()
     m_name = "台股市場" if market_code == "TW" else "美股市場"
     regime = data.get("regime_name") or "評估中"
-    exposure = data.get("macro_exposure_limit") or data.get("exposure") or 0.0
+    raw_exposure = data.get("macro_exposure_limit")
+    if raw_exposure is None:
+        raw_exposure = data.get("exposure")
+    exposure = float(raw_exposure) if raw_exposure is not None else 0.0
     exp_pct = int(round(exposure * 100))
     vix = data.get("vix") or 0.0
 
@@ -1209,7 +1212,7 @@ def _sanitize_company_network_payload(data: Any, ticker: Any = "") -> Dict[str, 
 
 def fetch_company_network(ticker: str) -> Dict[str, Any]:
     """Fetch Taiwan Company Network structure and subsidiaries."""
-    clean_code = ticker.strip().upper().replace(".TW", "").replace(".TWO", "")
+    clean_code = ticker.strip().upper().replace(".TWO", "").replace(".TW", "")
     cache_key = f"network:{clean_code}"
     cached = _company_network_cache.get(cache_key)
     if cached is not None:
@@ -1251,17 +1254,11 @@ def fetch_clef_stock_verdict(ticker: str) -> Dict[str, Any]:
             _clef_cache.set(cache_key, res)
             return res
 
-        # Fallback to POST /api/v1/decision/evaluate
-        url = f"{STOCKDATA_BASE_URL.rstrip('/')}/api/v1/decision/evaluate"
-        headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
-        try:
-            resp = requests.post(url, json={"ticker": clean_ticker}, headers=headers, timeout=REQUEST_TIMEOUT)
-            if resp.status_code == 200:
-                d = resp.json()
-                _clef_cache.set(cache_key, d)
-                return d
-        except Exception as e:
-            logger.error(f"StockData Clef evaluate error for {clean_ticker}: {e}")
+        # Fallback to POST /api/v1/decision/evaluate via shared _post_json (preserves STOCKDATA_API_KEY)
+        status, d = _post_json("/api/v1/decision/evaluate", json_body={"ticker": clean_ticker})
+        if status == 200 and isinstance(d, dict) and d:
+            _clef_cache.set(cache_key, d)
+            return d
         return _clef_cache.get_stale(cache_key) or {}
 
     return _sd_singleflight.run(cache_key, _fetch)
@@ -1990,22 +1987,15 @@ def fetch_portfolio_risk_xray(tickers: List[str], window: int = 60) -> Dict[str,
         return cached
 
     def _fetch():
-        url = f"{STOCKDATA_BASE_URL.rstrip('/')}/api/v1/risk/xray"
-        headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
-        try:
-            resp = requests.post(
-                url,
-                json={"tickers": clean_tickers, "window": window},
-                headers=headers,
-                timeout=REQUEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                d = resp.json()
-                _risk_xray_cache.set(cache_key, d)
-                return d
-            logger.warning(f"StockData Risk X-Ray returned status {resp.status_code}")
-        except Exception as e:
-            logger.error(f"StockData Risk X-Ray error for {clean_tickers}: {e}")
+        status, d = _post_json(
+            "/api/v1/risk/xray",
+            json_body={"tickers": clean_tickers, "window": window},
+        )
+        if status == 200 and isinstance(d, dict) and d:
+            _risk_xray_cache.set(cache_key, d)
+            return d
+        if status:
+            logger.warning(f"StockData Risk X-Ray returned status {status}")
         return _risk_xray_cache.get_stale(cache_key) or {}
 
     return _sd_singleflight.run(cache_key, _fetch)
@@ -2832,9 +2822,13 @@ def manage_watchlist_item(action: str, ticker: str, tags: str = "") -> Dict[str,
         if tags:
             payload["tags"] = tags
         status, res = _post_json("/api/v1/watchlist", json_body=payload)
+        if status in (200, 201):
+            _watchlist_cache.clear()
         return {"status_code": status, "action": "add", "ticker": clean_ticker, "response": res}
     if act in ("delete", "remove", "del", "移除", "刪除"):
         status, res = _request_json("DELETE", f"/api/v1/watchlist/{quote(clean_ticker, safe='')}")
+        if status in (200, 204):
+            _watchlist_cache.clear()
         return {"status_code": status, "action": "delete", "ticker": clean_ticker, "response": res}
     return fetch_watchlist()
 

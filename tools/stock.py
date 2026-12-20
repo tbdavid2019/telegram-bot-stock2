@@ -474,8 +474,8 @@ def resolve_ticker(company_or_query: str) -> str:
 def _get_market_and_display_name(ticker: str, info: dict) -> tuple:
     """Helper to determine official exchange market name and display name across 7 global markets."""
     clean_c = (
-        ticker.replace(".TW", "")
-        .replace(".TWO", "")
+        ticker.replace(".TWO", "")
+        .replace(".TW", "")
         .replace(".HK", "")
         .replace(".T", "")
         .replace(".SS", "")
@@ -491,7 +491,7 @@ def _get_market_and_display_name(ticker: str, info: dict) -> tuple:
         .strip()
     )
 
-    tw_name = _TWSE_REGISTRY.get(clean_c) or _TPEX_REGISTRY.get(clean_c) or _TW_NAME_TO_CODE.get(ticker)
+    tw_name = _TWSE_REGISTRY.get(clean_c) or _TPEX_REGISTRY.get(clean_c)
     hk_info = _HK_STOCKS.get(f"{int(clean_c):05d}") if (ticker.endswith(".HK") and clean_c.isdigit()) else None
     us_info = _US_STOCKS.get(ticker)
     jpx_info = _JPX_STOCKS.get(clean_c) if ticker.endswith(".T") else None

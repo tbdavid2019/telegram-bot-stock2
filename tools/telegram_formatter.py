@@ -464,8 +464,9 @@ async def safe_reply_formatted(
                     f"[TelegramFormatter] HTML dispatch failed ({e_html}), attempting Markdown fallback..."
                 )
 
-            # Fallback 1: Try Markdown
-            sanitized_md = sanitize_telegram_markdown(chunk)
+            # Fallback 1: Strip HTML tags before attempting Markdown fallback so raw tags never leak
+            stripped_for_md = re.sub(r"<[^>]+>", "", chunk)
+            sanitized_md = sanitize_telegram_markdown(stripped_for_md)
             try:
                 await message.reply_text(
                     sanitized_md,

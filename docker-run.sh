@@ -27,6 +27,7 @@ docker run -d \
     --name telegram-bot-stock2 \
     --restart unless-stopped \
     --label "com.centurylinklabs.watchtower.enable=true" \
+    --label "com.centurylinklabs.watchtower.scope=stockbot" \
     --env-file .env \
     tbdavid2019/telegram-bot-stock2:latest
 

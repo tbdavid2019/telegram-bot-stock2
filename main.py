@@ -1,11 +1,14 @@
 #!/usr/bin/env python
 import logging
+from logging.handlers import RotatingFileHandler
 import asyncio
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, CallbackQueryHandler, filters
 from config import TELEGRAM_BOT_TOKEN
 from handlers.general import (
     start,
+    help_cmd,
     new_conversation_handler,
     tools_help,
     default_message_handler,
@@ -53,21 +56,22 @@ from handlers.ai_cmds import (
     round_table_analysis,
 )
 
-# Configure Logging
+# Configure Logging (force=True overrides import-time basicConfig in config.py)
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler("bot.log") # Log to file as well
-    ]
+        RotatingFileHandler("bot.log", maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"),
+    ],
+    force=True,
 )
 logger = logging.getLogger(__name__)
 
 def main():
     if not TELEGRAM_BOT_TOKEN:
         logger.critical("TELEGRAM_BOT_TOKEN is not set in environment!")
-        return
+        sys.exit(1)
 
     # Preload static stock registries before serving updates so the event loop never stalls on first request
     try:
@@ -130,7 +134,7 @@ def main():
     app.add_handler(CommandHandler(["ai2health", "hedgehealth"], ai2_health))
     app.add_handler(CommandHandler("llm", llm_query))
     app.add_handler(CommandHandler("h", tools_help))
-    app.add_handler(CommandHandler("help", start))
+    app.add_handler(CommandHandler("help", help_cmd))
     
     # Default handler for non-commands (text)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, default_message_handler))

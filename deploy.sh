@@ -20,5 +20,6 @@ docker run -d \
   --name "$container_name" \
   --restart unless-stopped \
   --label "com.centurylinklabs.watchtower.enable=true" \
+  --label "com.centurylinklabs.watchtower.scope=stockbot" \
   --env-file .env \
   "$remote_tag"

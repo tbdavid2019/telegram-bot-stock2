@@ -161,6 +161,7 @@ if [[ "${SKIP_DOCKER_BUILD:-0}" != "1" ]]; then
       --name "$CONTAINER_NAME" \
       --restart unless-stopped \
       --label "com.centurylinklabs.watchtower.enable=true" \
+      --label "com.centurylinklabs.watchtower.scope=stockbot" \
       --env-file .env \
       "$IMAGE_NAME"
     echo "  ✅ Container ${CONTAINER_NAME} restarted with yfinance==${LATEST_VERSION}!"
