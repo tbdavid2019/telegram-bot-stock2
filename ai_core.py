@@ -77,6 +77,7 @@ from tools.tw_tenders import (
     get_procurement_committee_intel,
 )
 from tools.wiki import publish_to_wiki
+from tools.tool_router import select_tools_for_query
 
 logger = logging.getLogger(__name__)
 
@@ -174,8 +175,30 @@ if FALLBACK_LLM_API_KEY:
     main_llm_with_tools = primary_with_tools.with_fallbacks([fallback_with_tools])
     logger.info(f"Main agent initialized with Primary ({LLM_MODEL}) and Fallback ({FALLBACK_LLM_MODEL})")
 else:
+    fallback_llm = None
     main_llm_with_tools = primary_with_tools
     logger.info(f"Main agent initialized with Primary ({LLM_MODEL})")
+
+_BOUND_LLM_CACHE: dict[tuple[str, ...], object] = {}
+
+
+def _get_llm_for_query(query_text: str):
+    """Return an LLM bound only to core + intent-matched tool packs (cached per pack tuple)."""
+    selected_tools, pack_key = select_tools_for_query(main_agent_tools, query_text)
+    if pack_key == ("all",) or len(selected_tools) == len(main_agent_tools):
+        return main_llm_with_tools
+    cached = _BOUND_LLM_CACHE.get(pack_key)
+    if cached is not None:
+        return cached
+    p_bound = primary_llm.bind_tools(selected_tools)
+    if FALLBACK_LLM_API_KEY and fallback_llm is not None:
+        f_bound = fallback_llm.bind_tools(selected_tools)
+        bound = p_bound.with_fallbacks([f_bound])
+    else:
+        bound = p_bound
+    _BOUND_LLM_CACHE[pack_key] = bound
+    logger.debug("Bound %d/%d tools for packs %s", len(selected_tools), len(main_agent_tools), pack_key)
+    return bound
 
 # --- Memory Setup ---
 # Initialize in-memory persistence for conversation history
@@ -365,7 +388,13 @@ Specialized macro commands available for users:
 - 始終以繁體中文 (Traditional Chinese) 禮貌、客觀、條理清晰且精準地回答。
     """)
     
-    response = main_llm_with_tools.invoke([system_prompt] + messages)
+    last_user_text = ""
+    for msg in reversed(messages):
+        if isinstance(msg, HumanMessage):
+            last_user_text = str(msg.content)
+            break
+    bound_llm = _get_llm_for_query(last_user_text)
+    response = bound_llm.invoke([system_prompt] + messages)
     return {"messages": [response]}
 
 def synthesizer_node(state: MainAgentState):

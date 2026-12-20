@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 # Prompt cache to keep Telegram callback_data strictly <= 64 bytes (bounded FIFO)
 PROMPT_CACHE: dict[str, str] = {}
 _PROMPT_CACHE_MAX_SIZE = 2000
-BOT_VERSION = "2.25.0"
+BOT_VERSION = "2.26.0"
 BOT_RELEASE_DATE = "2026-12-20"
 
 

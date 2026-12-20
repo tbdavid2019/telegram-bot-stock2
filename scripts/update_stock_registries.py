@@ -158,7 +158,7 @@ def update_us_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "us_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [US] Successfully saved {len(stocks)} US stocks and {len(US_CHINESE_ALIASES)} aliases to {out_file}")
     return True
 
@@ -269,7 +269,7 @@ def update_hk_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "hk_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [HK] Successfully saved {len(stocks)} HK stocks and {len(name_to_code)} names/aliases to {out_file}")
     return True
 
@@ -360,7 +360,7 @@ def update_jpx_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "jpx_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [JPX] Successfully saved {len(stocks)} JPX stocks and {len(name_to_code)} names/aliases to {out_file}")
     return True
 
@@ -464,7 +464,7 @@ def update_cn_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "cn_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [CN] Successfully saved {len(stocks)} CN A-shares and {len(name_to_code)} names/aliases to {out_file}")
     return True
 
@@ -574,7 +574,7 @@ def update_lse_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "lse_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [LSE] Successfully saved {len(stocks)} LSE securities and {len(name_to_code)} names/aliases to {out_file}")
     return True
 
@@ -679,7 +679,7 @@ def update_euronext_stock_registry():
 
     out_file = os.path.join(DATA_DIR, "euronext_stock_registry.json")
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(out_data, f, ensure_ascii=False, indent=2)
+        json.dump(out_data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"✅ [Euronext] Successfully saved {len(stocks)} Euronext stocks and {len(name_to_code)} names/aliases to {out_file}")
     return True
 

@@ -2,6 +2,22 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.0] - 2026-12-20
+
+### 🏗️ 大型架構重構：`stockdata_quant.py` 拆層、58 工具意圖分群與靜態註冊表瘦身
+- **拆解 `tools/stockdata_quant.py` 巨檔（3,039 → 1,510 行，-50.3%）**：
+  - 抽出純 Telegram HTML 卡片層至 `tools/stockdata_formatters.py`（18 個 `format_*_markdown` 函式，零全域狀態）。
+  - 抽出 28 個 LangChain `@tool` 包裝層至 `tools/stockdata_tools.py`。
+  - `tools/stockdata_quant.py` 保留完整 backward-compatible re-export 與原有 `_get_json`/`_post_json`/`_request_json` 介面，既有呼叫與單元測試零破壞。
+- **58 工具意圖分群動態綁定 (`tools/tool_router.py`, `ai_core.py`)**：
+  - 將 58 個工具明確歸類為 `core`（15 個常駐）＋ 7 個領域擴充包（`quant_advanced`、`portfolio_risk`、`industry_intel`、`smart_money`、`polymarket`、`tobid`、`wiki`）。
+  - 一般個股對話僅綁定 15 個核心工具（**工具 schema 體積減少約 74%**），無額外 LLM 轉發延遲，並依組合快取 `bind_tools()` 結果。
+- **靜態股票註冊表瘦身 (`data/*_registry.json`, `scripts/update_stock_registries.py`)**：
+  - 7 份全球股票 JSON 註冊表由 251,325 行縮減為單行緊湊 JSON（**6.30 MB → 4.58 MB，節省 27.4%**），同步更新 `scripts/update_stock_registries.py` 移除 `indent=2`。
+- **測試與文件**：
+  - 新增 `tests/test_refactor_v226.py` 驗證拆層 re-export、工具全覆蓋、意圖分群與註冊表壓縮格式。
+  - 同步更新 `AGENTS.md` 模組結構與版本號至 `2.26.0`。
+
 ## [2.25.0] - 2026-12-20
 
 ### ✨ 真實 OHLC K 線圖、UX 瘦身、安全加固與衛生清理（完成 Impeccable × EGM 全部改善）

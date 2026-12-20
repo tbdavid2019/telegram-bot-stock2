@@ -245,7 +245,7 @@ class OptimizeHandlerAndVersionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("60.00%", sent_text)
 
     def test_bot_version_bumped(self):
-        self.assertEqual(general_handlers.BOT_VERSION, "2.25.0")
+        self.assertEqual(general_handlers.BOT_VERSION, "2.26.0")
         self.assertEqual(general_handlers.BOT_RELEASE_DATE, "2026-12-20")
 
 

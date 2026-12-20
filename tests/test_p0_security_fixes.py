@@ -1,6 +1,7 @@
 """Regression tests for P0 security, crash, concurrency, and correctness fixes."""
 
 import asyncio
+import contextlib
 import importlib
 import os
 import ssl
@@ -10,16 +11,21 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
-def _missing_module_mocks(names):
-    """Build temporary MagicMock entries only for modules absent from the environment."""
-    mocks = {}
+@contextlib.contextmanager
+def _temp_missing_mocks(names):
+    added = []
     for mod_name in names:
         if mod_name not in sys.modules:
             try:
                 __import__(mod_name)
             except (ImportError, ModuleNotFoundError):
-                mocks[mod_name] = MagicMock()
-    return mocks
+                sys.modules[mod_name] = MagicMock()
+                added.append(mod_name)
+    try:
+        yield
+    finally:
+        for mod_name in added:
+            sys.modules.pop(mod_name, None)
 
 
 class P0SecurityAndCorrectnessTests(unittest.TestCase):
@@ -45,8 +51,7 @@ class P0SecurityAndCorrectnessTests(unittest.TestCase):
         self.assertEqual(tw_institutional.SSL_CONTEXT.verify_mode, ssl.CERT_REQUIRED)
 
     def test_file_intel_escapes_untrusted_delimiter_tags(self):
-        mocks = _missing_module_mocks(("pypdf", "xlrd", "magika"))
-        with patch.dict(sys.modules, mocks):
+        with _temp_missing_mocks(("pypdf", "xlrd", "magika")):
             sys.modules.pop("tools.file_intel", None)
             from tools import file_intel
 
@@ -95,7 +100,7 @@ class P0SecurityAndCorrectnessTests(unittest.TestCase):
                 captured["prompt"] = msgs[0].content
                 return _AI("ok")
 
-        mocks = _missing_module_mocks((
+        with _temp_missing_mocks((
             "langgraph",
             "langgraph.graph",
             "langgraph.graph.message",
@@ -109,8 +114,7 @@ class P0SecurityAndCorrectnessTests(unittest.TestCase):
             "pypdf",
             "xlrd",
             "magika",
-        ))
-        with patch.dict(sys.modules, mocks):
+        )):
             sys.modules.pop("ai_core", None)
             import ai_core
 
@@ -133,12 +137,11 @@ class P0SecurityAndCorrectnessTests(unittest.TestCase):
         self.assertNotIn("STALE_TSMC_DATA_123", captured["prompt"])
 
     def test_ai2_analysis_callback_query_adds_disclaimer_and_publishes_wiki(self):
-        mocks = _missing_module_mocks((
+        with _temp_missing_mocks((
             "telegram",
             "telegram.ext",
             "ai_core",
-        ))
-        with patch.dict(sys.modules, mocks):
+        )):
             sys.modules.pop("handlers.ai_cmds", None)
             from handlers import ai_cmds
 

@@ -35,7 +35,10 @@ telegram-bot-stock2/
 │   ├── market_intel.py       # Smart money & sentiment: 13F, Form 4, short squeeze, retail sentiment
 │   ├── transmission.py       # Transmission chain & DeepEar signals: analyze_market_transmission_chain
 │   ├── polymarket.py         # Polymarket Gamma/CLOB crowd odds & macro predictions via 2MD
-│   ├── stockdata_quant.py    # 888 Stock Quant Platform: resonance picks, TimesFM 3.0, macro regime, ADMM optimize, broker/inst, calendar
+│   ├── stockdata_quant.py    # 888 Stock Quant Platform fetchers, caches & backward-compat re-exports
+│   ├── stockdata_formatters.py # Pure Telegram HTML card formatters for StockData payloads
+│   ├── stockdata_tools.py    # LangChain @tool wrappers for StockData endpoints
+│   ├── tool_router.py        # Intent-based tool pack router (core + 7 domain packs for 58 tools)
 │   ├── tw_stocker.py         # Live TWSE STOCK_DAY / TPEx tradingStock OHLCV fallback + voidful/tw_stocker archive fallback
 │   ├── tw_institutional.py   # TWSE/TPEX institutional investors (T86/QFIIS/3itrade) official chip tracker
 │   ├── tw_tenders.py         # Taiwan government procurement tenders & Article 101 compliance via ToBid MCP

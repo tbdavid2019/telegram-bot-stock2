@@ -1,19 +1,26 @@
 """Regression tests for P1 functional bug fixes, UX safety, and cache invalidation."""
 
+import contextlib
 import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
 
-def _missing_module_mocks(names):
-    mocks = {}
+@contextlib.contextmanager
+def _temp_missing_mocks(names):
+    added = []
     for mod_name in names:
         if mod_name not in sys.modules:
             try:
                 __import__(mod_name)
             except (ImportError, ModuleNotFoundError):
-                mocks[mod_name] = MagicMock()
-    return mocks
+                sys.modules[mod_name] = MagicMock()
+                added.append(mod_name)
+    try:
+        yield
+    finally:
+        for mod_name in added:
+            sys.modules.pop(mod_name, None)
 
 
 class P1FixesTests(unittest.TestCase):
@@ -84,8 +91,7 @@ class P1FixesTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import AsyncMock
 
-        mocks = _missing_module_mocks(("telegram", "telegram.ext", "ai_core", "pypdf", "xlrd", "magika"))
-        with patch.dict(sys.modules, mocks):
+        with _temp_missing_mocks(("telegram", "telegram.ext", "ai_core", "pypdf", "xlrd", "magika")):
             sys.modules.pop("handlers.general", None)
             from handlers import general
 
