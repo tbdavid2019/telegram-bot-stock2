@@ -2,6 +2,12 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.4] - 2026-12-20
+
+### ⚡ 主力對話模型切換為 `auto/gemini-4-hydrogen`
+- **切換預設 `LLM_MODEL` 至 `auto/gemini-4-hydrogen`**（`config.py`, `.env.example`, `README.md`, `AGENTS.md`）。
+- 經正式主機 `git.glsoft.ai` 實測純問答與 OpenAI Function/Tool Calling 均回傳 `HTTP 200 OK`。
+
 ## [2.26.3] - 2026-12-20
 
 ### 🔧 主力 LLM 預設端點切換與 Polymarket 工具參數容錯

@@ -54,7 +54,7 @@ TOBID_API_TOKEN = os.getenv("TOBID_API_TOKEN") or os.getenv("TOBID_MCP_TOKEN")
 # Protocol: OpenAI-compatible
 LLM_API_KEY = os.getenv("LLM_API_KEY")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://llm.glsoft.ai/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.8-flash")
+LLM_MODEL = os.getenv("LLM_MODEL", "auto/gemini-4-hydrogen")
 
 # Fallback LLM (Groq)
 FALLBACK_LLM_API_KEY = os.getenv("FALLBACK_LLM_API_KEY", os.getenv("GROQ_API_KEY"))
