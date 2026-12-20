@@ -128,6 +128,26 @@ class P2PolishAndHardeningTests(unittest.TestCase):
             fake_mem.delete_thread.assert_called_once_with("t1")
             self.assertNotIn("t1", ai_core.session_last_active)
 
+    def test_polymarket_tool_accepts_topic_keyword_query_aliases(self):
+        from tools import polymarket
+
+        seen = []
+
+        def fake_fetch(keyword="", limit=5):
+            seen.append(keyword)
+            return []
+
+        with patch.object(polymarket, "fetch_polymarket_markets", side_effect=fake_fetch):
+            for kw_arg in (
+                {"keyword_or_topic": "fed"},
+                {"topic": "recession"},
+                {"keyword": "tariffs"},
+                {"query": "inflation"},
+            ):
+                res = polymarket.get_polymarket_predictions.invoke(kw_arg)
+                self.assertEqual(res["keyword"], next(iter(kw_arg.values())))
+        self.assertEqual(seen, ["fed", "recession", "tariffs", "inflation"])
+
 
 if __name__ == "__main__":
     unittest.main()

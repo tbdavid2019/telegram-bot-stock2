@@ -366,9 +366,16 @@ def format_polymarket_markdown(markets: List[Dict[str, Any]], title: str = "") -
 
 
 @tool
-def get_polymarket_predictions(keyword_or_topic: str = "", limit: int = 5) -> Dict[str, Any]:
+def get_polymarket_predictions(
+    keyword_or_topic: str = "",
+    limit: int = 5,
+    topic: str = "",
+    keyword: str = "",
+    query: str = "",
+) -> Dict[str, Any]:
     """
     Fetches real-time crowd probability pricing, 24-hour volume, and market expectations from Polymarket prediction markets.
+    Accepts `keyword_or_topic` (or aliases `topic`, `keyword`, `query`).
     Use this tool when users ask:
     - What is the market probability of Fed interest rate cuts/hikes? (e.g. '聯準會降息機率', 'Polymarket 降息')
     - Macroeconomic event odds (e.g. US recession, inflation, tariffs, debt ceiling).
@@ -376,15 +383,16 @@ def get_polymarket_predictions(keyword_or_topic: str = "", limit: int = 5) -> Di
     - Corporate/tech catalysts (e.g. OpenAI IPO, TikTok ban, crypto ETF approvals).
     - General Polymarket hot predictions or market sentiment.
     """
-    logger.info(f"=== [Tool] get_polymarket_predictions called with topic: {keyword_or_topic} ===")
-    markets = fetch_polymarket_markets(keyword=keyword_or_topic, limit=limit)
+    effective_topic = (keyword_or_topic or topic or keyword or query or "").strip()
+    logger.info(f"=== [Tool] get_polymarket_predictions called with topic: {effective_topic} ===")
+    markets = fetch_polymarket_markets(keyword=effective_topic, limit=limit)
     markdown_text = format_polymarket_markdown(
         markets,
-        title=f"🔮 **Polymarket 預測市場：{keyword_or_topic or '全球熱門'}**"
+        title=f"🔮 **Polymarket 預測市場：{effective_topic or '全球熱門'}**"
     )
 
     return {
-        "keyword": keyword_or_topic,
+        "keyword": effective_topic,
         "count": len(markets),
         "markets": markets,
         "formatted_summary": markdown_text

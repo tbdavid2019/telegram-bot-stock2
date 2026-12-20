@@ -2,6 +2,14 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.3] - 2026-12-20
+
+### 🔧 主力 LLM 預設端點切換與 Polymarket 工具參數容錯
+- **切換預設 `LLM_BASE_URL` 至 `https://llm.glsoft.ai/v1`**（`config.py`, `.env.example`, `README.md`, `AGENTS.md`）。
+- **修復 `get_polymarket_predictions` 參數別名相容性 (`tools/polymarket.py`)**：
+  - 支援 `topic`、`keyword`、`query` 作為 `keyword_or_topic` 別名，避免呼叫方以不同關鍵字傳入時被忽略回傳全站熱門市場。
+  - 新增對應回歸測試於 `tests/test_p2_polish_and_hardening.py`。
+
 ## [2.26.2] - 2026-12-20
 
 ### 🐛 緊急修復

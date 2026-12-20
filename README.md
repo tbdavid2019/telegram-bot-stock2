@@ -373,7 +373,7 @@ TOBID_MCP_URL=https://api.tobid.tw/mcp
 
 # 主對話助理 (第一順位: Gemini Flash 3.8，備援 Fallback: Groq)
 LLM_API_KEY=your_llm_api_key_here
-LLM_BASE_URL=https://llm.aiurl.tw/v1
+LLM_BASE_URL=https://llm.glsoft.ai/v1
 LLM_MODEL=gemini-3.8-flash
 
 # 備援模型 (選填，支援 Groq / FALLBACK_LLM_API_KEY 或 GROQ_API_KEY)
