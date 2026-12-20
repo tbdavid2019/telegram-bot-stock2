@@ -215,7 +215,7 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
             footer="點擊卡片可複製數值；下方快捷鍵深入分析"
         )
 
-        if is_taiwan_stock(stock_code):
+        if is_taiwan_stock(stock_code, context.args[0]):
             row1 = [
                 {"text": "📊 SEPA 趨勢分析", "callback_data": cache_prompt(f"/sepa {stock_code}")},
                 {"text": "🏢 三大法人籌碼", "callback_data": cache_prompt(f"/chip {stock_code}")},
@@ -673,7 +673,7 @@ async def correlation_analysis(update: Update, context: ContextTypes.DEFAULT_TYP
             pass
         await msg.reply_text(f"❌ 相關性分析失敗：{exc}")
 
-def is_taiwan_stock(symbol: str, query: str) -> bool:
+def is_taiwan_stock(symbol: str, query: str = "") -> bool:
     s = symbol.upper()
     if s.endswith(".TW") or s.endswith(".TWO"):
         return True

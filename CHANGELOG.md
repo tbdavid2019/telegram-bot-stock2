@@ -2,6 +2,13 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.2] - 2026-12-20
+
+### 🐛 緊急修復
+- **修復 `/s` (`stock_info`) 呼叫 `is_taiwan_stock` 缺少參數 `query` 的錯誤 (`handlers/stock_cmds.py`)**：
+  - `stock_info` 補傳 `context.args[0]` 並將 `is_taiwan_stock(symbol, query="")` 的 `query` 改為選填預設空字串，避免 `/s 2330` / `/s NVDA` 拋出 `TypeError`。
+  - 新增 `test_stock_info_switches_buttons_for_tw_vs_us` 端對端回歸測試（涵蓋台股 `/s 2330` 與美股 `/s NVDA` 按鈕切換）。
+
 ## [2.26.1] - 2026-12-20
 
 ### 🔒 日誌安全加固
