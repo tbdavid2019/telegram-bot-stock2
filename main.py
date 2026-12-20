@@ -66,6 +66,9 @@ logging.basicConfig(
     ],
     force=True,
 )
+# Suppress httpx/httpcore INFO logs so the Telegram Bot Token in request URLs is never logged
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 def main():

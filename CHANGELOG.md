@@ -2,6 +2,12 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.1] - 2026-12-20
+
+### 🔒 日誌安全加固
+- **抑制 `httpx` / `httpcore` INFO 日誌 (`main.py`)**：
+  - 將 `httpx` 與 `httpcore` logger 層級調高至 `WARNING`，防止 Telegram Bot Token 隨 `getUpdates` 請求 URL 寫入 `docker logs` 與 `bot.log`。
+
 ## [2.26.0] - 2026-12-20
 
 ### 🏗️ 大型架構重構：`stockdata_quant.py` 拆層、58 工具意圖分群與靜態註冊表瘦身

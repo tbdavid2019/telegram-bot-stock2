@@ -174,6 +174,23 @@ class P0SecurityAndCorrectnessTests(unittest.TestCase):
         self.assertIn("免責聲明", sent_messages[0])
         self.assertIn("https://wiki.example/share", sent_messages[1])
 
+    def test_main_suppresses_httpx_and_httpcore_info_logs(self):
+        import logging
+
+        with _temp_missing_mocks((
+            "telegram",
+            "telegram.ext",
+            "ai_core",
+            "handlers.general",
+            "handlers.stock_cmds",
+            "handlers.ai_cmds",
+        )):
+            sys.modules.pop("main", None)
+            import main  # noqa: F401
+
+        self.assertGreaterEqual(logging.getLogger("httpx").level, logging.WARNING)
+        self.assertGreaterEqual(logging.getLogger("httpcore").level, logging.WARNING)
+
 
 if __name__ == "__main__":
     unittest.main()
