@@ -69,6 +69,13 @@ def main():
         logger.critical("TELEGRAM_BOT_TOKEN is not set in environment!")
         return
 
+    # Preload static stock registries before serving updates so the event loop never stalls on first request
+    try:
+        from tools.stock import _init_registries
+        _init_registries()
+    except Exception as reg_exc:
+        logger.warning("Failed to preload stock registries at startup: %s", reg_exc)
+
     # Configure ThreadPoolExecutor for background sync I/O tasks (yfinance, Prophet, scraping)
     executor = ThreadPoolExecutor(max_workers=32)
     loop = asyncio.new_event_loop()

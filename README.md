@@ -372,7 +372,7 @@ TOBID_MCP_URL=https://api.tobid.tw/mcp
 # TOBID_API_TOKEN=your_tobid_bearer_token
 
 # 主對話助理 (第一順位: Gemini Flash 3.8，備援 Fallback: Groq)
-LLM_API_KEY=sk-magpie-key-7cdba5f5ff990d6b59ccd29f6b5d5523d8e54f63a35f9864
+LLM_API_KEY=your_llm_api_key_here
 LLM_BASE_URL=https://llm.aiurl.tw/v1
 LLM_MODEL=gemini-3.8-flash
 

@@ -492,117 +492,123 @@ async def callback_prompt_handler(update: Update, context: ContextTypes.DEFAULT_
         args = parts[1:]
         context.args = args
 
-        if cmd == "/chip":
-            from handlers.stock_cmds import institutional_chip_analysis
-            await institutional_chip_analysis(update, context)
-            return
-        elif cmd in ("/val", "/dcf"):
-            from handlers.stock_cmds import valuation_analysis
-            await valuation_analysis(update, context)
-            return
-        elif cmd in ("/s", "/stock"):
-            from handlers.stock_cmds import stock_info
-            await stock_info(update, context)
-            return
-        elif cmd in ("/macro", "/regime"):
-            from handlers.stock_cmds import macro_regime_query
-            await macro_regime_query(update, context)
-            return
-        elif cmd in ("/pick", "/resonance"):
-            from handlers.stock_cmds import resonance_picks_query
-            await resonance_picks_query(update, context)
-            return
-        elif cmd in ("/tfm", "/timesfm"):
-            from handlers.stock_cmds import timesfm_predictions_query
-            await timesfm_predictions_query(update, context)
-            return
-        elif cmd in ("/xt", "/xuantie"):
-            from handlers.stock_cmds import xuantie_pullback_query
-            await xuantie_pullback_query(update, context)
-            return
-        elif cmd == "/broker":
-            from handlers.stock_cmds import broker_trades_query
-            await broker_trades_query(update, context)
-            return
-        elif cmd in ("/cal", "/calendar"):
-            from handlers.stock_cmds import calendar_query
-            await calendar_query(update, context)
-            return
-        elif cmd in ("/pm", "/polymarket"):
-            from handlers.stock_cmds import polymarket_query
-            await polymarket_query(update, context)
-            return
-        elif cmd in ("/p", "/prophet"):
-            from handlers.stock_cmds import prophet_predict
-            await prophet_predict(update, context)
-            return
-        elif cmd == "/sepa":
-            from handlers.stock_cmds import sepa_analysis
-            await sepa_analysis(update, context)
-            return
-        elif cmd == "/earn":
-            from handlers.stock_cmds import earnings_briefing
-            await earnings_briefing(update, context)
-            return
-        elif cmd == "/corr":
-            from handlers.stock_cmds import correlation_analysis
-            await correlation_analysis(update, context)
-            return
-        elif cmd == "/ff":
-            from handlers.stock_cmds import fama_french_analysis
-            await fama_french_analysis(update, context)
-            return
-        elif cmd == "/ai2":
-            from handlers.ai_cmds import ai2_analysis
-            await ai2_analysis(update, context)
-            return
-        elif cmd in ("/chain", "/industry"):
-            from handlers.stock_cmds import industry_chain_query
-            await industry_chain_query(update, context)
-            return
-        elif cmd in ("/trans", "/transmission", "/tx"):
-            from handlers.stock_cmds import chain_analysis
-            await chain_analysis(update, context)
-            return
-        elif cmd in ("/tribull", "/tribullish"):
-            from handlers.stock_cmds import tri_bullish_query
-            await tri_bullish_query(update, context)
-            return
-        elif cmd in ("/discovery", "/frontier"):
-            from handlers.stock_cmds import discovery_signals_query
-            await discovery_signals_query(update, context)
-            return
-        elif cmd in ("/xray", "/risk"):
-            from handlers.stock_cmds import portfolio_risk_xray_query
-            await portfolio_risk_xray_query(update, context)
-            return
-        elif cmd in ("/optimize", "/opt"):
-            from handlers.stock_cmds import optimize_weights_query
-            await optimize_weights_query(update, context)
-            return
-        elif cmd in ("/history", "/thist"):
-            from handlers.stock_cmds import stock_history_query
-            await stock_history_query(update, context)
-            return
-        elif cmd == "/canary":
-            from handlers.stock_cmds import canary_health_query
-            await canary_health_query(update, context)
-            return
-        elif cmd in ("/podcast", "/pod"):
-            from handlers.stock_cmds import podcast_intel_query
-            await podcast_intel_query(update, context)
-            return
-        elif cmd in ("/watchlist", "/wl"):
-            from handlers.stock_cmds import watchlist_query
-            await watchlist_query(update, context)
-            return
-        elif cmd == "/hot":
-            from handlers.stock_cmds import hot_news_query
-            await hot_news_query(update, context)
-            return
-        elif cmd in ("/n", "/ny"):
-            from handlers.stock_cmds import stock_news
-            await stock_news(update, context)
+        try:
+            if cmd == "/chip":
+                from handlers.stock_cmds import institutional_chip_analysis
+                await institutional_chip_analysis(update, context)
+                return
+            elif cmd in ("/val", "/dcf"):
+                from handlers.stock_cmds import valuation_analysis
+                await valuation_analysis(update, context)
+                return
+            elif cmd in ("/s", "/stock"):
+                from handlers.stock_cmds import stock_info
+                await stock_info(update, context)
+                return
+            elif cmd in ("/macro", "/regime"):
+                from handlers.stock_cmds import macro_regime_query
+                await macro_regime_query(update, context)
+                return
+            elif cmd in ("/pick", "/resonance"):
+                from handlers.stock_cmds import resonance_picks_query
+                await resonance_picks_query(update, context)
+                return
+            elif cmd in ("/tfm", "/timesfm"):
+                from handlers.stock_cmds import timesfm_predictions_query
+                await timesfm_predictions_query(update, context)
+                return
+            elif cmd in ("/xt", "/xuantie"):
+                from handlers.stock_cmds import xuantie_pullback_query
+                await xuantie_pullback_query(update, context)
+                return
+            elif cmd == "/broker":
+                from handlers.stock_cmds import broker_trades_query
+                await broker_trades_query(update, context)
+                return
+            elif cmd in ("/cal", "/calendar"):
+                from handlers.stock_cmds import calendar_query
+                await calendar_query(update, context)
+                return
+            elif cmd in ("/pm", "/polymarket"):
+                from handlers.stock_cmds import polymarket_query
+                await polymarket_query(update, context)
+                return
+            elif cmd in ("/p", "/prophet"):
+                from handlers.stock_cmds import prophet_predict
+                await prophet_predict(update, context)
+                return
+            elif cmd == "/sepa":
+                from handlers.stock_cmds import sepa_analysis
+                await sepa_analysis(update, context)
+                return
+            elif cmd == "/earn":
+                from handlers.stock_cmds import earnings_briefing
+                await earnings_briefing(update, context)
+                return
+            elif cmd == "/corr":
+                from handlers.stock_cmds import correlation_analysis
+                await correlation_analysis(update, context)
+                return
+            elif cmd == "/ff":
+                from handlers.stock_cmds import fama_french_analysis
+                await fama_french_analysis(update, context)
+                return
+            elif cmd == "/ai2":
+                from handlers.ai_cmds import ai2_analysis
+                await ai2_analysis(update, context)
+                return
+            elif cmd in ("/chain", "/industry"):
+                from handlers.stock_cmds import industry_chain_query
+                await industry_chain_query(update, context)
+                return
+            elif cmd in ("/trans", "/transmission", "/tx"):
+                from handlers.stock_cmds import chain_analysis
+                await chain_analysis(update, context)
+                return
+            elif cmd in ("/tribull", "/tribullish"):
+                from handlers.stock_cmds import tri_bullish_query
+                await tri_bullish_query(update, context)
+                return
+            elif cmd in ("/discovery", "/frontier"):
+                from handlers.stock_cmds import discovery_signals_query
+                await discovery_signals_query(update, context)
+                return
+            elif cmd in ("/xray", "/risk"):
+                from handlers.stock_cmds import portfolio_risk_xray_query
+                await portfolio_risk_xray_query(update, context)
+                return
+            elif cmd in ("/optimize", "/opt"):
+                from handlers.stock_cmds import optimize_weights_query
+                await optimize_weights_query(update, context)
+                return
+            elif cmd in ("/history", "/thist"):
+                from handlers.stock_cmds import stock_history_query
+                await stock_history_query(update, context)
+                return
+            elif cmd == "/canary":
+                from handlers.stock_cmds import canary_health_query
+                await canary_health_query(update, context)
+                return
+            elif cmd in ("/podcast", "/pod"):
+                from handlers.stock_cmds import podcast_intel_query
+                await podcast_intel_query(update, context)
+                return
+            elif cmd in ("/watchlist", "/wl"):
+                from handlers.stock_cmds import watchlist_query
+                await watchlist_query(update, context)
+                return
+            elif cmd == "/hot":
+                from handlers.stock_cmds import hot_news_query
+                await hot_news_query(update, context)
+                return
+            elif cmd in ("/n", "/ny"):
+                from handlers.stock_cmds import stock_news
+                await stock_news(update, context)
+                return
+        except Exception as cmd_err:
+            logger.error("Callback command dispatch error (%s): %s", cmd, cmd_err, exc_info=True)
+            if query.message:
+                await query.message.reply_text(f"❌ 執行按鈕指令 `{cmd}` 時發生錯誤：{cmd_err}")
             return
 
     # Natural language prompt: feed back to LLM agent with conversation context

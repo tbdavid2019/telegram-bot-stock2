@@ -146,6 +146,21 @@ def build_inline_keyboard(rows: List[List[Any]]) -> Optional[Any]:
     return InlineKeyboardMarkup(keyboard)
 
 
+def get_target_message(update: Any) -> Any:
+    """Extract effective target message from Update, Message, or CallbackQuery."""
+    if update is None:
+        return None
+    if hasattr(update, "reply_text"):
+        return update
+    if hasattr(update, "callback_query") and update.callback_query and getattr(update.callback_query, "message", None):
+        return update.callback_query.message
+    if hasattr(update, "effective_message") and update.effective_message:
+        return update.effective_message
+    if hasattr(update, "message") and update.message:
+        return update.message
+    return None
+
+
 def parse_html_button_rows(text: str) -> Tuple[str, Optional[Any]]:
     """
     Extract <tg-button-row> tags containing <tg-button> elements and convert into InlineKeyboardMarkup.

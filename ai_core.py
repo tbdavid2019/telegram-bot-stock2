@@ -367,13 +367,21 @@ Specialized macro commands available for users:
 def synthesizer_node(state: MainAgentState):
     messages = state["messages"]
     user_question = ""
-    tool_outputs = []
-    
-    for msg in messages:
+    last_human_idx = -1
+
+    for idx, msg in enumerate(messages):
         if isinstance(msg, HumanMessage):
             user_question = msg.content
-        elif isinstance(msg, ToolMessage):
-            tool_outputs.append(f"【檢索/量化數據】:\n{msg.content}")
+            last_human_idx = idx
+
+    # Only include ToolMessage outputs produced in the current turn to avoid
+    # cross-ticker contamination and unbounded prompt growth from prior turns.
+    current_turn_messages = messages[last_human_idx + 1:] if last_human_idx >= 0 else messages
+    tool_outputs = [
+        f"【檢索/量化數據】:\n{msg.content}"
+        for msg in current_turn_messages
+        if isinstance(msg, ToolMessage)
+    ]
 
     context_text = "\n\n".join(tool_outputs) if tool_outputs else "無額外工具數據"
     synthesis_prompt = f"""你是一位頂級專業金融分析師與量化研究員。

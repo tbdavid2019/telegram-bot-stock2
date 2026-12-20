@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -308,6 +309,16 @@ def extract_text_content(content: bytes, max_chars: int = 15000) -> Dict[str, An
     }
 
 
+def _escape_untrusted_fence_tags(text: str) -> str:
+    """Prevent untrusted text from breaking out of the document data delimiter."""
+    return re.sub(
+        r"(<\s*/?\s*untrusted_document_data\b[^>]*>)",
+        lambda m: m.group(0).replace("<", "&lt;").replace(">", "&gt;"),
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
 def build_document_analysis_prompt(
     file_name: str,
     doc_type: str,
@@ -322,11 +333,14 @@ def build_document_analysis_prompt(
     document_text = str(extracted_text or "").strip()
     if len(document_text) > max_chars:
         document_text = document_text[:max_chars] + f"\n\n*(已達文字上限 {max_chars} 字元，後續內容已省略)*"
+    document_text = _escape_untrusted_fence_tags(document_text)
 
-    request = user_caption or "（使用者未輸入文字備註。請主動整理關鍵財務指標、數據洞察與風險評估）"
+    safe_file_name = _escape_untrusted_fence_tags(str(file_name or "")).replace("`", "'").replace("\n", " ")
+    safe_caption = _escape_untrusted_fence_tags(str(user_caption or "").strip())
+    request = safe_caption or "（使用者未輸入文字備註。請主動整理關鍵財務指標、數據洞察與風險評估）"
     return (
         "【使用者上傳財務/投資檔案】\n"
-        f"- 檔案名稱：`{file_name}`\n"
+        f"- 檔案名稱：`{safe_file_name}`\n"
         f"- 檔案格式：{doc_type}（Google Magika 辨識標籤：`{label}`，置信度：{score:.1%}）\n"
         f"- 檔案大小：{file_size_kb:.1f} KB\n\n"
         "【使用者指定分析需求】\n"

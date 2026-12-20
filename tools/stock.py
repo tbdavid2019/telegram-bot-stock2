@@ -678,7 +678,7 @@ def _format_financial_amount(val, currency="TWD") -> str:
             return f"{sign}${trillions:.3f} 兆 {currency} ({val:,.0f})"
         elif abs_val >= 1e9:
             billions = abs_val / 1e9
-            return f"{sign}${billions:.2f} 億 {currency} / {billions:.2f}B ({val:,.0f})"
+            return f"{sign}${billions * 10:.2f} 億 {currency} / {billions:.2f}B ({val:,.0f})"
         elif abs_val >= 1e6:
             millions = abs_val / 1e6
             return f"{sign}${millions:.2f} 百萬 {currency} / {millions:.2f}M ({val:,.0f})"

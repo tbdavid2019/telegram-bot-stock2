@@ -16,13 +16,17 @@ from tools.ai_hedge_fund import (
     split_message,
 )
 from tools.wiki import publish_wiki_report
-from tools.telegram_formatter import safe_reply_formatted
+from tools.telegram_formatter import get_target_message, safe_reply_formatted
 
 logger = logging.getLogger(__name__)
 
 async def safe_reply_markdown(update: Update, text: str):
     """Safely reply with 3-tier delivery (Markdown -> HTML -> Clean Plain)."""
-    await safe_reply_formatted(update.message, text, disable_web_page_preview=True)
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in safe_reply_markdown")
+        return
+    await safe_reply_formatted(msg, text, disable_web_page_preview=True)
 
 
 def _resolve_tickers(args: list[str]) -> list[str]:
@@ -170,13 +174,17 @@ def _extract_cash_option(options: dict[str, str], default: float = 100000.0) -> 
 
 async def ai_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Unified /ai command: Forward to Main Conversational Agent with tools & memory."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in ai_query")
+        return
     if len(context.args) == 0:
-        await update.message.reply_text("❌ 請提供股票代碼，例如：/ai TSLA 或 /ai 2330.TW\n💡 提示：您也可以直接傳送文字「分析 TSLA 基本面」與機器人對話！")
+        await msg.reply_text("❌ 請提供股票代碼，例如：/ai TSLA 或 /ai 2330.TW\n💡 提示：您也可以直接傳送文字「分析 TSLA 基本面」與機器人對話！")
         return
 
     ticker = (await _resolve_tickers_async([context.args[0].strip()]))[0]
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-    processing_msg = await update.message.reply_text(f"📊 正在為您全面診斷 {ticker}（整合即時行情、財務指標、技術分析與新聞），請稍候...")
+    processing_msg = await msg.reply_text(f"📊 正在為您全面診斷 {ticker}（整合即時行情、財務指標、技術分析與新聞），請稍候...")
     
     prompt = f"請針對 {ticker} 進行全面的基本面財務指標、技術面指標（如 RSI/MACD/VWAP）與近期即時新聞綜合評估診斷，並給出清晰的投資策略分析。"
     
@@ -198,13 +206,17 @@ async def ai_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await processing_msg.delete()
         except Exception:
             pass
-        await update.message.reply_text(f"❌ 分析時發生錯誤：{str(e)}")
+        await msg.reply_text(f"❌ 分析時發生錯誤：{str(e)}")
 
 async def ai2_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Run the v2 16-persona analysis and multi-round committee debate."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in ai2_analysis")
+        return
 
     if not context.args:
-        await update.message.reply_text(
+        await msg.reply_text(
             "❌ 請提供股票代碼，例如：/ai2 TSLA,NVDA 或 /ai2 2330.TW\n"
             "💡 亦可自訂期初資金（預設 $100,000，最低門檻 $100）：\n"
             "• `/ai2 TSLA cash=50000`\n"
@@ -235,12 +247,12 @@ async def ai2_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
             end_date=options.get("end"),
         )
     except (HedgeFundAPIError, ValueError) as exc:
-        await update.message.reply_text(f"❌ 請求格式錯誤：{exc}")
+        await msg.reply_text(f"❌ 請求格式錯誤：{exc}")
         return
 
     ticker_label = ", ".join(tickers)
     analyst_label = len(payload["selectedAnalysts"])
-    processing_msg = await update.message.reply_text(
+    processing_msg = await msg.reply_text(
         f"🏛️ 正在召開 {analyst_label} 位投資大師委員會與圓桌辯論分析 {ticker_label}，請稍候..."
     )
     try:
@@ -252,9 +264,13 @@ async def ai2_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
 
         if not decision_message:
-            await update.message.reply_text(f"⚠️ API 未回傳 {ticker_label} 的決策資料。")
+            await msg.reply_text(f"⚠️ API 未回傳 {ticker_label} 的決策資料。")
             return
-        await safe_reply_markdown(update, decision_message)
+        decision_with_disclaimer = (
+            f"{decision_message}\n\n"
+            "⚠️ *免責聲明：以上 AI 投資委員會決策與股數建議僅供量化研究與資訊參考，不構成任何投資建議；交易前請審慎評估風險。*"
+        )
+        await safe_reply_markdown(update, decision_with_disclaimer)
 
         if analyst_count:
             wiki_md = (
@@ -282,21 +298,25 @@ async def ai2_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         status = f" HTTP {exc.status_code}" if exc.status_code else ""
-        await update.message.reply_text(f"❌ AI Hedge Fund API 失敗{status}：{exc}")
+        await msg.reply_text(f"❌ AI Hedge Fund API 失敗{status}：{exc}")
     except Exception as exc:
         logger.error("AI2 error: %s", exc, exc_info=True)
         try:
             await processing_msg.delete()
         except Exception:
             pass
-        await update.message.reply_text(f"❌ 分析失敗：{exc}")
+        await msg.reply_text(f"❌ 分析失敗：{exc}")
 
 
 async def round_table_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Run the standalone round-table endpoint with caller-provided signals."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in round_table_analysis")
+        return
 
     if len(context.args) < 2:
-        await update.message.reply_text(
+        await msg.reply_text(
             "❌ 用法：/roundtable TSLA {\"warren_buffett\":{\"TSLA\":{\"signal\":\"bullish\"}}}"
         )
         return
@@ -321,17 +341,21 @@ async def round_table_analysis(update: Update, context: ContextTypes.DEFAULT_TYP
                 sections.append(_format_round_table(ticker, entry))
         await safe_reply_markdown(update, "\n\n━━━━━━━━━━━━━━━━━━━━\n\n".join(sections) or json.dumps(data, ensure_ascii=False, indent=2))
     except (json.JSONDecodeError, TypeError, ValueError, HedgeFundAPIError) as exc:
-        await update.message.reply_text(f"❌ 圓桌請求格式錯誤或 API 失敗：{exc}")
+        await msg.reply_text(f"❌ 圓桌請求格式錯誤或 API 失敗：{exc}")
     except Exception as exc:
         logger.error("Standalone round table error: %s", exc, exc_info=True)
-        await update.message.reply_text(f"❌ 圓桌分析失敗：{exc}")
+        await msg.reply_text(f"❌ 圓桌分析失敗：{exc}")
 
 
 async def backtest_grid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Start or resume a v2 point-in-time backtest grid."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in backtest_grid")
+        return
 
     if len(context.args) < 4:
-        await update.message.reply_text(
+        await msg.reply_text(
             "❌ 用法：/backtest RUN_ID TICKERS START_DATE END_DATE [policy=daily fee=0.001 slippage=0.0005]"
         )
         return
@@ -358,7 +382,7 @@ async def backtest_grid(update: Update, context: ContextTypes.DEFAULT_TYPE):
             slippage_rate=float(options.get("slippage", "0.0005")),
             margin_ratio=float(options.get("margin", "0.5")),
         )
-        processing_msg = await update.message.reply_text(f"🧪 正在執行回測網格 `{run_id}`，請稍候...")
+        processing_msg = await msg.reply_text(f"🧪 正在執行回測網格 `{run_id}`，請稍候...")
         data = await HedgeFundAPIClient().backtest_grid(payload)
         try:
             await processing_msg.delete()
@@ -371,7 +395,7 @@ async def backtest_grid(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await processing_msg.delete()
             except Exception:
                 pass
-        await update.message.reply_text(f"❌ 回測請求格式錯誤或 API 失敗：{exc}")
+        await msg.reply_text(f"❌ 回測請求格式錯誤或 API 失敗：{exc}")
     except Exception as exc:
         logger.error("Backtest grid error: %s", exc, exc_info=True)
         if processing_msg is not None:
@@ -379,14 +403,18 @@ async def backtest_grid(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await processing_msg.delete()
             except Exception:
                 pass
-        await update.message.reply_text(f"❌ 回測失敗：{exc}")
+        await msg.reply_text(f"❌ 回測失敗：{exc}")
 
 
 async def backtest_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Read a persisted backtest run manifest and result."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in backtest_status")
+        return
 
     if not context.args:
-        await update.message.reply_text("❌ 用法：/backtest_status RUN_ID")
+        await msg.reply_text("❌ 用法：/backtest_status RUN_ID")
         return
     try:
         data = await HedgeFundAPIClient().get_backtest_run(context.args[0])
@@ -395,14 +423,18 @@ async def backtest_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"🧪 **回測 `{context.args[0]}` 狀態**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```",
         )
     except HedgeFundAPIError as exc:
-        await update.message.reply_text(f"❌ 查詢回測失敗：{exc}")
+        await msg.reply_text(f"❌ 查詢回測失敗：{exc}")
     except Exception as exc:
         logger.error("Backtest status error: %s", exc, exc_info=True)
-        await update.message.reply_text(f"❌ 查詢回測失敗：{exc}")
+        await msg.reply_text(f"❌ 查詢回測失敗：{exc}")
 
 
 async def ai2_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Display the live AI Hedge Fund API health & global registry response."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in ai2_health")
+        return
 
     try:
         client = HedgeFundAPIClient()
@@ -416,20 +448,24 @@ async def ai2_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
             logger.debug("AI2 registry status skipped: %s", reg_exc)
         await safe_reply_markdown(update, f"💓 **AI Hedge Fund API**\n\n```json\n{json.dumps(data, ensure_ascii=False, indent=2)}\n```")
     except HedgeFundAPIError as exc:
-        await update.message.reply_text(f"❌ AI Hedge Fund API 健康檢查失敗：{exc}")
+        await msg.reply_text(f"❌ AI Hedge Fund API 健康檢查失敗：{exc}")
     except Exception as exc:
         logger.error("AI2 health error: %s", exc, exc_info=True)
-        await update.message.reply_text(f"❌ 健康檢查失敗：{exc}")
+        await msg.reply_text(f"❌ 健康檢查失敗：{exc}")
 
 async def llm_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Natural Language Assistant Query (/llm command) with conversation memory and live tools."""
+    msg = get_target_message(update)
+    if not msg:
+        logger.warning("No message target in llm_query")
+        return
     query = " ".join(context.args) if context.args else None
     if not query:
-        await update.message.reply_text("❌ 請提供問題，例如：/llm 2330.TW 的近期營收與技術面如何？")
+        await msg.reply_text("❌ 請提供問題，例如：/llm 2330.TW 的近期營收與技術面如何？")
         return
 
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-    processing_msg = await update.message.reply_text("⏳ 思考與處理中，請稍候...")
+    processing_msg = await msg.reply_text("⏳ 思考與處理中，請稍候...")
     
     try:
         thread_id = str(update.effective_chat.id)
@@ -448,4 +484,4 @@ async def llm_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await processing_msg.delete()
         except Exception:
             pass
-        await update.message.reply_text(f"❌ 回應失敗: {str(e)}")
+        await msg.reply_text(f"❌ 回應失敗: {str(e)}")

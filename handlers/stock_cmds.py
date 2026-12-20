@@ -7,14 +7,14 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 import yfinance as yf
-import matplotlib.pyplot as plt
 import matplotlib as mpl
-import matplotlib.font_manager as fm
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 import requests
 from telegram import Update
 from telegram.ext import ContextTypes
 from bs4 import BeautifulSoup
-from tools.telegram_formatter import safe_reply_formatted, format_card, build_inline_keyboard
+from tools.telegram_formatter import safe_reply_formatted, format_card, build_inline_keyboard, get_target_message
 
 try:
     from handlers.general import cache_prompt
@@ -33,26 +33,34 @@ except Exception:
 
 logger = logging.getLogger(__name__)
 
+async def _resolve_ticker_async(raw_symbol: str) -> str:
+    """Resolve a ticker off the asyncio event loop to avoid blocking concurrent updates."""
+    from tools.stock import resolve_ticker
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, resolve_ticker, raw_symbol)
+
+
 def generate_stock_charts(stock_code: str, hist) -> list:
-    """Generate Day, Week, and Month K-line charts in memory (non-blocking thread)."""
+    """Generate Day, Week, and Month charts in memory using thread-safe OO Figure API."""
     charts = []
     for label, resample, color in [("日K線", "D", "blue"), ("週K線", "W", "green"), ("月K線", "ME", "red")]:
         try:
             data = hist["Close"].resample(resample).mean()
-            fig, ax = plt.subplots(figsize=(10, 5))
+            fig = Figure(figsize=(10, 5))
+            FigureCanvasAgg(fig)
+            ax = fig.add_subplot(111)
             ax.plot(data, label=label, color=color)
             ax.set_title(f"{stock_code} {label}")
             ax.legend()
             ax.grid(True, linestyle="--", alpha=0.7)
-            
+
             buf = io.BytesIO()
             fig.savefig(buf, format="png", bbox_inches="tight")
-            plt.close(fig)
+            fig.clear()
             buf.seek(0)
             charts.append((label, buf.getvalue()))
         except Exception as e:
             logger.error(f"Error generating chart for {label}: {e}")
-            plt.close('all')
     return charts
 
 async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -65,8 +73,7 @@ async def stock_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("❌ 請提供股票代碼，例如：/s 2330.TW 或 /s TSLA")
         return
 
-    from tools.stock import resolve_ticker
-    stock_code = resolve_ticker(context.args[0])
+    stock_code = await _resolve_ticker_async(context.args[0])
     try:
         # Offload blocking yfinance call to thread
         loop = asyncio.get_running_loop()
@@ -168,19 +175,7 @@ async def safe_reply_analysis(update: Any, text: str):
     await safe_reply_formatted(msg, text, disable_web_page_preview=True)
 
 
-def _get_target_message(update: Any) -> Any:
-    """Extract effective target message from Update, Message, or CallbackQuery."""
-    if update is None:
-        return None
-    if hasattr(update, "reply_text"):
-        return update
-    if hasattr(update, "effective_message") and update.effective_message:
-        return update.effective_message
-    if hasattr(update, "callback_query") and update.callback_query and getattr(update.callback_query, "message", None):
-        return update.callback_query.message
-    if hasattr(update, "message") and update.message:
-        return update.message
-    return update
+_get_target_message = get_target_message
 
 
 def format_sepa_card(res: dict) -> str:
@@ -411,8 +406,7 @@ async def sepa_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
         await msg.reply_text("❌ 請提供股票代碼，例如：/sepa TSLA 或 /sepa 1476")
         return
-    from tools.stock import resolve_ticker
-    ticker = resolve_ticker(context.args[0].strip().split()[0])
+    ticker = await _resolve_ticker_async(context.args[0].strip().split()[0])
     processing_msg = await msg.reply_text(f"⏳ 正在分析 {ticker} 之 SEPA 趨勢與 VCP 型態，請稍候...")
     from tools.stock_analysis import get_sepa_analysis
     loop = asyncio.get_running_loop()
@@ -455,8 +449,7 @@ async def valuation_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not context.args:
         await msg.reply_text("❌ 請提供股票代碼，例如：/val AAPL 或 /val 1476")
         return
-    from tools.stock import resolve_ticker
-    ticker = resolve_ticker(context.args[0].strip().split()[0])
+    ticker = await _resolve_ticker_async(context.args[0].strip().split()[0])
     processing_msg = await msg.reply_text(f"⏳ 正在計算 {ticker} 之 DCF 折現估值模型，請稍候...")
     from tools.stock_analysis import get_dcf_valuation
     loop = asyncio.get_running_loop()
@@ -499,8 +492,7 @@ async def earnings_briefing(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
         await msg.reply_text("❌ 請提供股票代碼，例如：/earn NVDA 或 /earn 1476")
         return
-    from tools.stock import resolve_ticker
-    ticker = resolve_ticker(context.args[0].strip().split()[0])
+    ticker = await _resolve_ticker_async(context.args[0].strip().split()[0])
     processing_msg = await msg.reply_text(f"⏳ 正在整理 {ticker} 之財報預期與盈餘簡報，請稍候...")
     from tools.stock_analysis import get_earnings_briefing
     loop = asyncio.get_running_loop()
@@ -543,9 +535,11 @@ async def correlation_analysis(update: Update, context: ContextTypes.DEFAULT_TYP
     if len(context.args) < 2 and "," not in "".join(context.args):
         await msg.reply_text("❌ 請提供 2 至 5 個代碼，例如：/corr TSLA,NVDA,AAPL")
         return
-    from tools.stock import resolve_ticker
     raw_symbols = ",".join(context.args)
-    symbols = ",".join(resolve_ticker(s.strip()) for s in raw_symbols.split(",") if s.strip())
+    resolved_symbols = await asyncio.gather(
+        *[_resolve_ticker_async(s.strip()) for s in raw_symbols.split(",") if s.strip()]
+    )
+    symbols = ",".join(resolved_symbols)
     processing_msg = await msg.reply_text("⏳ 正在計算多股相關係數與 SPY Beta，請稍候...")
     from tools.stock_analysis import get_correlation_analysis
     loop = asyncio.get_running_loop()
@@ -582,12 +576,17 @@ async def stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     Unified smart stock news handler (/n).
     Automatically routes Taiwan (2330, 台積電, 2330.TW) vs US/Global (TSLA, 特斯拉, IBM, NVDA).
     """
+    msg = _get_target_message(update)
+    if not msg:
+        logger.warning("No message target in stock_news")
+        return
+
     if not context.args:
-        await update.message.reply_text("💡 請提供股票代碼或公司名稱，例如：`/n 2330`、`/n 台積電`、`/n TSLA` 或 `/n 特斯拉`", parse_mode="Markdown")
+        await msg.reply_text("💡 請提供股票代碼或公司名稱，例如：`/n 2330`、`/n 台積電`、`/n TSLA` 或 `/n 特斯拉`", parse_mode="Markdown")
         return
 
     raw_query = " ".join(context.args).strip()
-    processing_msg = await update.message.reply_text(f"🔍 正在為您智慧檢索 【{raw_query}】 即時財經新聞...")
+    processing_msg = await msg.reply_text(f"🔍 正在為您智慧檢索 【{raw_query}】 即時財經新聞...")
 
     from tools.stock import resolve_ticker
     from tools.news import fetch_2md_news, get_financial_news
@@ -640,7 +639,7 @@ async def stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
 
         if not news_list:
-            await update.message.reply_text(f"⚠️ 找不到 【{raw_query}】 的相關新聞。")
+            await msg.reply_text(f"⚠️ 找不到 【{raw_query}】 的相關新聞。")
             return
 
         market_label = "台股" if is_tw else "美股/全球"
@@ -667,7 +666,7 @@ async def stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await processing_msg.delete()
         except Exception:
             pass
-        await update.message.reply_text(f"❌ 查詢新聞時發生錯誤：{str(e)}")
+        await msg.reply_text(f"❌ 查詢新聞時發生錯誤：{str(e)}")
 
 
 async def taiwan_stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -676,12 +675,15 @@ async def taiwan_stock_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # Prophet prediction (Simplified - imports inside to avoid overhead if not used)
 async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if len(context.args) == 0:
-        await update.message.reply_text("❌ 請提供股票代碼，例如：/p META 或 /p 2330 或 /p 1476")
+    msg = _get_target_message(update)
+    if not msg:
+        logger.warning("No message target in prophet_predict")
         return
-    from tools.stock import resolve_ticker
-    stock_code = resolve_ticker(context.args[0])
-    await update.message.reply_text(f"🔮 正在對【{stock_code}】進行 5 日時間序列預測，請稍候...")
+    if len(context.args) == 0:
+        await msg.reply_text("❌ 請提供股票代碼，例如：/p META 或 /p 2330 或 /p 1476")
+        return
+    stock_code = await _resolve_ticker_async(context.args[0])
+    await msg.reply_text(f"🔮 正在對【{stock_code}】進行 5 日時間序列預測，請稍候...")
     
     loop = asyncio.get_running_loop()
     
@@ -723,17 +725,19 @@ async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
             future = model.make_future_dataframe(periods=5)
             forecast = model.predict(future)
             
-            fig, ax = plt.subplots(figsize=(10, 6))
+            fig = Figure(figsize=(10, 6))
+            FigureCanvasAgg(fig)
+            ax = fig.add_subplot(111)
             ax.plot(data['ds'], data['y'], label='實際歷史股價 (Actual)', color='#1f77b4')
             ax.plot(forecast['ds'], forecast['yhat'], label='Prophet 預測 (Predicted)', color='#ff7f0e', linestyle='--')
             ax.fill_between(forecast['ds'], forecast['yhat_lower'], forecast['yhat_upper'], color='#ff7f0e', alpha=0.2, label='信賴區間 (Confidence Interval)')
             ax.set_title(f'{stock_code} 5-Day Price Prediction (Prophet)')
             ax.legend()
             ax.grid(True, linestyle="--", alpha=0.7)
-            
+
             buf = io.BytesIO()
             fig.savefig(buf, format="png", bbox_inches="tight")
-            plt.close(fig)
+            fig.clear()
             buf.seek(0)
             
             # Format clean table
@@ -764,20 +768,19 @@ async def prophet_predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return forecast_html, buf.getvalue()
         except Exception as e:
             logger.error(f"Prophet error: {e}")
-            plt.close('all')
             return None, None
 
     try:
         forecast_text, chart_bytes = await loop.run_in_executor(None, run_prophet)
         
         if chart_bytes and forecast_text:
-            await update.message.reply_photo(photo=chart_bytes, caption=f"📊 {stock_code} 5 Day Forecast")
-            await safe_reply_formatted(update.message, forecast_text)
+            await msg.reply_photo(photo=chart_bytes, caption=f"📊 {stock_code} 5 Day Forecast")
+            await safe_reply_formatted(msg, forecast_text)
         else:
-             await update.message.reply_text(f"❌ 無法取得【{stock_code}】足夠的歷史價格數據以進行 Prophet 預測。")
+             await msg.reply_text(f"❌ 無法取得【{stock_code}】足夠的歷史價格數據以進行 Prophet 預測。")
              
     except Exception as e:
-        await update.message.reply_text(f"❌ 預測時發生錯誤：{str(e)}")
+        await msg.reply_text(f"❌ 預測時發生錯誤：{str(e)}")
 
 # Financial Transmission Chain Analysis (/chain, /trans, /tx)
 async def chain_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -825,6 +828,10 @@ async def chain_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # Real-time Breaking Financial News (/hot)
 async def hot_news_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Fetch top breaking news from 財聯社 (cls), 華爾街見聞 (wallstreetcn), 雪球 (xueqiu), or Investing.com."""
+    msg = _get_target_message(update)
+    if not msg:
+        logger.warning("No message target in hot_news_query")
+        return
     raw_source = context.args[0].lower() if context.args else "cls"
     # Friendly alias mapping
     source_map = {
@@ -856,10 +863,11 @@ async def hot_news_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     source_name = NEWSNOW_SOURCES.get(source_id, source_id)
     
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-    items = get_hot_financial_news(source_id=source_id, count=8)
+    loop = asyncio.get_running_loop()
+    items = await loop.run_in_executor(None, lambda: get_hot_financial_news(source_id=source_id, count=8))
     
     if not items:
-        await update.message.reply_text(f"⚠️ 目前暫時無法獲取 {source_name} 的即時快訊，請稍後重試。")
+        await msg.reply_text(f"⚠️ 目前暫時無法獲取 {source_name} 的即時快訊，請稍後重試。")
         return
 
     reply_text = f"🔥 **即時重大財經快訊 - {source_name}**\n━━━━━━━━━━━━━━━━━━━━\n"
@@ -874,7 +882,7 @@ async def hot_news_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
             
     reply_text += "💡 *來源切換：`/hot cls`、`/hot wallstreetcn`、`/hot investing_hk` (繁中焦點)、`/hot commodities` (大宗商品)、`/hot bonds` (美債利率)*"
     
-    await safe_reply_formatted(update.message, reply_text, disable_web_page_preview=True)
+    await safe_reply_formatted(msg, reply_text, disable_web_page_preview=True)
 
 # Fama-French Multi-Factor Analysis (/ff)
 async def fama_french_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1223,8 +1231,7 @@ async def timesfm_predictions_query(update: Update, context: ContextTypes.DEFAUL
     action = raw_action.lower()
     is_bear = "bear" in action or "跌" in action
     is_mode = action in {"", "bullish", "bearish", "top", "看漲", "看跌", "避險"}
-    from tools.stock import resolve_ticker
-    ticker = None if is_mode or is_bear else resolve_ticker(raw_action)
+    ticker = None if is_mode or is_bear else await _resolve_ticker_async(raw_action)
     title_act = "看跌避險榜" if is_bear else "5日看漲榜"
     processing_msg = await msg.reply_text(f"🧠 正在載入 Google TimesFM 3.0 時序大模型【{title_act}】...")
 
@@ -1326,8 +1333,7 @@ async def broker_trades_query(update: Update, context: ContextTypes.DEFAULT_TYPE
         await msg.reply_text("❌ 請提供股票代碼，例如：`/broker 2330.TW` 或 `/broker 2454`", parse_mode="Markdown")
         return
 
-    from tools.stock import resolve_ticker
-    ticker = resolve_ticker(context.args[0].strip())
+    ticker = await _resolve_ticker_async(context.args[0].strip())
     processing_msg = await msg.reply_text(f"🏢 正在查詢【{ticker}】近 20 日券商主力關鍵分點進出明細...")
 
     try:
@@ -1654,8 +1660,7 @@ async def stock_history_query(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     raw_ticker = context.args[0].strip().upper() if context.args else "2330.TW"
-    from tools.stock import resolve_ticker
-    ticker = resolve_ticker(raw_ticker)
+    ticker = await _resolve_ticker_async(raw_ticker)
 
     processing_msg = await msg.reply_text(f"📈 正在載入【{ticker}】歷史量化預測軌跡與法人買賣超...")
 

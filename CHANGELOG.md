@@ -2,6 +2,33 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.23.1] - 2026-12-20
+
+### 🛡️ P0 安全性、穩定性與數值正確性修復（Impeccable × EGM 聯合審查）
+- **移除硬編碼金鑰 (`config.py`, `.env.example`, `README.md`, `AGENTS.md`, `CHANGELOG.md`)**：
+  - 移除 `config.py` 中 `LLM_API_KEY` 硬編碼預設值（改為 `os.getenv("LLM_API_KEY")`），範例檔與文件全面改為佔位符 `your_llm_api_key_here`，並遮蔽 `[2.19.0]` 舊紀錄中之金鑰字串（請同步於服務商端輪換金鑰）。
+- **修復行內按鈕 CallbackQuery `AttributeError` 崩潰 (`tools/telegram_formatter.py`, `handlers/ai_cmds.py`, `handlers/stock_cmds.py`, `handlers/general.py`)**：
+  - 抽出共用 `get_target_message(update)` 函式至 `tools/telegram_formatter.py`，統一替換 `handlers/ai_cmds.py` 全部指令與 `stock_news`、`prophet_predict`、`hot_news_query` 對 `update.message` 的直接存取，修復點擊「🏛️ 16 大師圓桌辯論」及 `/p`、`/n`、`/ny`、`/hot` 按鈕時的 `NoneType` 崩潰。
+  - 於 `callback_prompt_handler` 的斜線指令派發區加入例外攔截與錯誤提示，避免按鈕失敗無聲無息。
+- **為 `/ai2` Telegram 決策訊息加上風險免責聲明 (`handlers/ai_cmds.py`)**：
+  - 保留自動發布至 David888 Wiki 行為，同時於 Telegram 端委員會決策訊息末尾補上繁體中文研究免責聲明。
+- **修復非台幣金額 10 倍單位錯誤 (`tools/stock.py`)**：
+  - 修正 `_format_financial_amount()` 中 `abs_val >= 1e9` 將 `billions` 誤標為「億」的錯誤（如 `$1.5B` 修正為 `$15.00 億 USD / 1.50B`）。
+- **恢復 TWSE/TPEx TLS 憑證驗證 (`tools/tw_institutional.py`)**：
+  - 移除 `SSL_CONTEXT.check_hostname = False` 與 `ssl.CERT_NONE`，改回標準 `ssl.create_default_context()` 驗證。
+- **消除 Event Loop 阻塞與啟動預載 (`handlers/stock_cmds.py`, `main.py`)**：
+  - 新增 `_resolve_ticker_async()` 並將 `stock_info`、`sepa_analysis`、`valuation_analysis`、`earnings_briefing`、`correlation_analysis`、`prophet_predict`、`timesfm_predictions_query`、`broker_trades_query`、`stock_history_query` 與 `hot_news_query` 的同步查詢全部移至 `run_in_executor`。
+  - 於 `main.py` 啟動輪詢前預載靜態股票註冊表 `_init_registries()`。
+- **改用執行緒安全 Matplotlib OO API (`handlers/stock_cmds.py`)**：
+  - `generate_stock_charts` 與 `prophet_predict` 移除全域 `matplotlib.pyplot` 與 `plt.close('all')`，改用 `Figure()` + `FigureCanvasAgg`，避免多執行緒併發繪圖互刪圖表。
+- **修復多輪工具記憶污染 (`ai_core.py`)**：
+  - `synthesizer_node` 改為只切片最後一個 `HumanMessage` 之後的當前輪 `ToolMessage`，消除跨標的歷史數據污染與 Prompt 膨脹。
+- **補強文件 Prompt Injection 邊界跳脫 (`tools/file_intel.py`)**：
+  - `build_document_analysis_prompt` 新增 `_escape_untrusted_fence_tags()`，跳脫文件內容、檔名與備註中的 `<untrusted_document_data>` / `</untrusted_document_data>` 標籤。
+- **清理與測試**：
+  - 移除 7 個本地 Syncthing 衝突暫存檔（`*.sync-conflict-20261108-*-BHTICVD.py`）。
+  - 新增 `tests/test_p0_security_fixes.py` 驗證上述全部修復。
+
 ## [2.23.0] - 2026-11-17
 
 ### 🔄 上游套件、API 端點與台股即時備援全面升級
@@ -159,7 +186,7 @@ All notable changes to the `telegram-bot-stock2` project are documented in this 
 ### ⚡ 主力對話模型升級為 Gemini 3.8 Flash (OpenAI-compatible) 並保留 Groq 雙軌自動容錯 Fallback
 - **主力 LLM 升級為 Gemini 3.8 Flash (`config.py` & `ai_core.py`)**：
   - 第一順位端點全面切換至 `https://llm.aiurl.tw/v1` (OpenAI API compatible)，預設模型設定為 `gemini-3.8-flash`（亦支援 `antigravity/gemini-3.8-flash`）。
-  - 預設提供認證金鑰 `sk-magpie-key-7cdba5f5ff990d6b59ccd29f6b5d5523d8e54f63a35f9864`。
+  - 認證金鑰改由環境變數 `LLM_API_KEY` 注入（嚴禁硬編碼，舊紀錄金鑰已遮蔽）。
   - 完成 LangChain `ChatOpenAI` 與 LangGraph `ToolNode` / `bind_tools` 完整雙向驗證，支援 Function Calling 工具調用生命週期與繁體中文金融推論。
 - **保留 Groq 自動降級容錯 (Fallback)**：
   - 備援端點維持原 Groq 架構 (`https://api.groq.com/openai/v1`)，模型採用 `openai/gpt-oss-20b`。

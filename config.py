@@ -53,7 +53,7 @@ TOBID_API_TOKEN = os.getenv("TOBID_API_TOKEN") or os.getenv("TOBID_MCP_TOKEN")
 
 # --- Main LLM Agent Configuration (Primary: Gemini Flash 3.8 via llm.aiurl.tw, Fallback: Groq) ---
 # Protocol: OpenAI-compatible
-LLM_API_KEY = os.getenv("LLM_API_KEY", "sk-magpie-key-7cdba5f5ff990d6b59ccd29f6b5d5523d8e54f63a35f9864")
+LLM_API_KEY = os.getenv("LLM_API_KEY")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://llm.aiurl.tw/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.8-flash")
 
