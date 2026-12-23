@@ -125,12 +125,8 @@ def _fetch_polymarket_api(endpoint_path: str, timeout: float = 8.5) -> Optional[
     target_url = f"{GAMMA_BASE}/{endpoint_path.lstrip('/')}"
     headers = {"User-Agent": "telegram-bot-stock2/2.12", "Accept": "application/json"}
 
-    # Prioritize aiurl and create360 nodes
+    # Primary (2md.david888.com) -> Fallback (2md.glsoft.ai)
     nodes = list(TWOMD_SEARCH_ENDPOINTS)
-    # Put create360 right after aiurl if present
-    if "https://create360.ai" in nodes and nodes[1] != "https://create360.ai":
-        nodes.remove("https://create360.ai")
-        nodes.insert(1, "https://create360.ai")
 
     for base_2md in nodes:
         try:

@@ -2,6 +2,11 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.7] - 2026-12-23
+
+### 🧹 清除 `create360.ai` 舊 2MD 節點 (`config.py`, `tools/polymarket.py`, `.env.example`)
+- 2MD 節點清單統一為 `https://2md.david888.com`（主力）＋ `https://2md.glsoft.ai`（備援），徹底移除 `create360.ai`。
+
 ## [2.26.6] - 2026-12-23
 
 ### ✨ 新增 61 種 TA-Lib K 線形態與長上影爆量查詢工具 (`tools/stockdata_quant.py`, `tools/stockdata_tools.py`, `tools/tool_router.py`, `ai_core.py`)
