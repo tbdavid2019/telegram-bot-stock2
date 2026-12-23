@@ -98,6 +98,7 @@ TOOL_PACKS: Mapping[str, Tuple[str, ...]] = {
         "get_tri_bullish_predictions_tool",
         "get_discovery_signals_tool",
         "get_model_performance_scorecard_tool",
+        "get_stock_candlestick_patterns",
     ),
     "portfolio_risk": (
         "get_fama_french_factor_analysis",

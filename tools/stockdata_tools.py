@@ -115,6 +115,53 @@ def get_xuantie_pullback_picks(index_name: str = "台灣50", limit: int = 8) -> 
     }
 
 
+@tool
+def get_stock_candlestick_patterns(
+    ticker: str,
+    lookback_bars: int = 60,
+    recent_window: int = 5,
+    direction: str = "all",
+    include_top_wick: bool = True,
+) -> Dict[str, Any]:
+    """
+    Detects 61 standard TA-Lib Japanese candlestick patterns (e.g., Engulfing, Morning Star, Hammer, Shooting Star, Three White Soldiers)
+    plus Top-Wick + Volume surge bearish rejection signals from stockdata.david888.com.
+    Use when users ask:
+    - '2330 最近有什麼 K 線形態或反轉訊號？'
+    - '檢查 NVDA 有沒有出現長上影爆量（Top Wick）或吞噬/晨星？'
+    - '幫我辨識這檔股票的蠟燭圖技術形態'
+    """
+    logger.info(f"=== [Tool] get_stock_candlestick_patterns called for: {ticker} ===")
+    data = _sd.fetch_candlestick_patterns(
+        ticker=ticker,
+        lookback_bars=lookback_bars,
+        recent_window=recent_window,
+        direction=direction,
+        include_top_wick=include_top_wick,
+    )
+    summary = data.get("summary") or {}
+    recent = (data.get("recent_events") or [])[:8]
+    lines = [f"🕯️ <b>{data.get('ticker', ticker)} K 線形態辨識</b> (引擎: {data.get('engine', 'ta-lib')})"]
+    if not data.get("available"):
+        lines.append(data.get("message") or "暫無日 K 歷史資料。")
+    else:
+        lines.append(
+            f"近期偏向: <b>{summary.get('bias', 'neutral')}</b> | "
+            f"近 {recent_window} 日看多 {summary.get('recent_bullish_count', 0)} / 看空 {summary.get('recent_bearish_count', 0)} | "
+            f"長上影爆量: {summary.get('top_wick_count', 0)} 次"
+        )
+        for ev in recent:
+            icon = "🟢" if ev.get("direction") == "bullish" else "🔴"
+            lines.append(f"{icon} {ev.get('date')} · {ev.get('name_zh', ev.get('pattern_code'))}")
+    return {
+        "ticker": data.get("ticker", ticker),
+        "available": bool(data.get("available")),
+        "summary": summary,
+        "recent_events": recent,
+        "formatted_summary": "\n".join(lines),
+    }
+
+
 
 @tool
 def get_broker_branch_trades(ticker: str, days: int = 20) -> Dict[str, Any]:

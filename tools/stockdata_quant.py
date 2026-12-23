@@ -1459,6 +1459,29 @@ def manage_quant_alerts(action: str = "list", ticker: Optional[str] = None, targ
     return {"success": 200 <= status < 300, "status_code": status, "data": res}
 
 
+def fetch_candlestick_patterns(
+    ticker: str,
+    lookback_bars: int = 60,
+    recent_window: int = 5,
+    direction: str = "all",
+    include_top_wick: bool = True,
+) -> Dict[str, Any]:
+    """Fetch 61 TA-Lib candlestick patterns + Top-Wick volume surge from /api/v1/market/patterns/{ticker}."""
+    clean_ticker = ticker.strip().upper()
+    if clean_ticker.isdigit() and 4 <= len(clean_ticker) <= 6:
+        clean_ticker = f"{clean_ticker}.TW"
+    res = _get_json(
+        f"/api/v1/market/patterns/{quote(clean_ticker, safe='')}",
+        params={
+            "lookback_bars": lookback_bars,
+            "recent_window": recent_window,
+            "direction": direction,
+            "include_top_wick": str(include_top_wick).lower(),
+        },
+    )
+    return res if isinstance(res, dict) else {"success": False, "ticker": clean_ticker, "available": False}
+
+
 # Re-export pure Telegram HTML card formatters for 100% backward compatibility
 from tools.stockdata_formatters import (
     format_broker_summary_markdown,
@@ -1511,4 +1534,5 @@ from tools.stockdata_tools import (
     get_stockdata_institutional_flow_tool,
     get_platform_stats_and_models_tool,
     manage_watchlist_tool,
+    get_stock_candlestick_patterns,
 )

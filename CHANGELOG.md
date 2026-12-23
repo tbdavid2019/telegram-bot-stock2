@@ -2,6 +2,11 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.6] - 2026-12-23
+
+### ✨ 新增 61 種 TA-Lib K 線形態與長上影爆量查詢工具 (`tools/stockdata_quant.py`, `tools/stockdata_tools.py`, `tools/tool_router.py`, `ai_core.py`)
+- 新增 `fetch_candlestick_patterns` 與 LangChain 工具 `get_stock_candlestick_patterns`，串接核心平台 `/api/v1/market/patterns/{ticker}`，支援直接於 Telegram 查詢 61 種蠟燭圖形態與 `TOP_WICK_VOLUME` 反轉警示。
+
 ## [2.26.5] - 2026-12-23
 
 ### 🐛 修復 StockData 已下架端點與 2MD 主端點切換 (`tools/stockdata_quant.py`, `config.py`)

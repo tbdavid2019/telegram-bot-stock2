@@ -63,6 +63,7 @@ from tools.stockdata_quant import (
     get_stockdata_institutional_flow_tool,
     get_platform_stats_and_models_tool,
     manage_watchlist_tool,
+    get_stock_candlestick_patterns,
 )
 from tools.tw_tenders import (
     get_company_government_tenders,
@@ -127,6 +128,7 @@ main_agent_tools = [
     get_stockdata_institutional_flow_tool,
     get_platform_stats_and_models_tool,
     manage_watchlist_tool,
+    get_stock_candlestick_patterns,
     get_sepa_analysis,
     get_dcf_valuation,
     get_earnings_briefing,
