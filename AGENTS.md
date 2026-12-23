@@ -129,7 +129,7 @@ telegram-bot-stock2/
 ### 8. 🌐 2MD Web Reader, Financial Search & Anti-Thundering-Herd Architecture
 - **Purpose**: High-speed, rate-limit resilient news search & reader service for financial queries.
 - **Endpoints Strategy**:
-  - **Primary**: `https://2md.aiurl.tw/`
+  - **Primary**: `https://2md.david888.com/`
   - **Backup 1**: `https://2md.glsoft.ai/`
   - **Backup 2**: `https://create360.ai/`
 - **Timeouts & Resilience**:
@@ -167,7 +167,7 @@ telegram-bot-stock2/
   - Order Book & Spread: CLOB API (`clob.polymarket.com/book`).
 - **Mandatory 2MD Proxy Routing (Taiwan ISP Sinkhole)**:
   - Taiwan ISPs (Chunghwa Telecom, etc.) sinkhole `polymarket.com` to `182.173.0.181` (triggering SSL self-signed cert Error 60).
-  - **ALWAYS** route Polymarket requests through the 2MD proxy cluster (`https://2md.aiurl.tw` / `https://create360.ai`).
+  - **ALWAYS** route Polymarket requests through the 2MD proxy cluster (`https://2md.david888.com` / `https://create360.ai`).
   - Automatically filter out regional block pages (`법적 사유로 이용 불가`).
 - **Zero Heavy Web3 Dependencies**:
   - **NEVER** add `web3`, `eth-account`, or `py_clob_client`. All read operations must remain pure lightweight HTTP REST.
@@ -213,7 +213,7 @@ telegram-bot-stock2/
 | `AI2_MODEL_NAME` | ❌ | `openai/gpt-oss-20b` | Default v2 model name |
 | `AI2_MODEL_PROVIDER` | ❌ | `Groq` | Default v2 model provider |
 | `AI2_TIMEOUT` | ❌ | `180` | API request timeout in seconds |
-| `TWOMD_PRIMARY_URL` | ❌ | `https://2md.aiurl.tw` | Primary 2MD search & web reader endpoint |
+| `TWOMD_PRIMARY_URL` | ❌ | `https://2md.david888.com` | Primary 2MD search & web reader endpoint |
 | `TWOMD_BACKUP1_URL` | ❌ | `https://2md.glsoft.ai` | Backup 1 2MD search endpoint |
 | `TWOMD_BACKUP2_URL` | ❌ | `https://create360.ai` | Backup 2 2MD search endpoint |
 | `WIKI_BASE_URL` | ❌ | `https://wiki.david888.com` | Base URL for David888 Wiki Publisher |

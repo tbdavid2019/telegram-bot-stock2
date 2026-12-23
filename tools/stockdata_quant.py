@@ -254,29 +254,33 @@ def fetch_timesfm_predictions(
 
 
 # ==========================================
-# 4. Xuantie Heavy Sword Pullback (玄鐵重劍)
+# 4. MA60/120 Trend Pullback (季線支撐回調)
 # ==========================================
 
-def fetch_xuantie_pullbacks(index_name: str = "台灣50", limit: int = 10) -> List[Dict[str, Any]]:
-    """Fetch Xuantie Heavy Sword MA60/120 pullback swing trading signals."""
-    cache_key = f"xuantie:{index_name}:{limit}"
+def fetch_ma_pullbacks(index_name: str = "台灣50", limit: int = 10) -> List[Dict[str, Any]]:
+    """Fetch MA60/120 trend-pullback swing trading signals (/api/v1/predictions/ma-pullback)."""
+    cache_key = f"ma_pullback:{index_name}:{limit}"
     cached = _xuantie_cache.get(cache_key)
     if cached is not None:
         return cached
 
     def _fetch():
-        res = _get_json("/api/v1/predictions/xuantie", params={"index_name": index_name, "limit": limit})
+        res = _get_json("/api/v1/predictions/ma-pullback", params={"index_name": index_name, "limit": limit})
         if res and res.get("success") and "data" in res:
             items = res["data"]
             _xuantie_cache.set(cache_key, items)
             return items
         stale = _xuantie_cache.get_stale(cache_key)
         if stale:
-            logger.info(f"StockData xuantie API unavailable; serving stale cache for {index_name}")
+            logger.info(f"StockData ma-pullback API unavailable; serving stale cache for {index_name}")
             return stale
         return []
 
     return _sd_singleflight.run(cache_key, _fetch)
+
+
+# Backward-compatible alias for legacy callers
+fetch_xuantie_pullbacks = fetch_ma_pullbacks
 
 
 # ==========================================

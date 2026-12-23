@@ -109,7 +109,7 @@ def fetch_investing_rss(feed_key: str = "investing_hk", limit: int = 8) -> List[
 def fetch_2md_news(query: str, limit: int = 5) -> List[Dict]:
     """
     Search news articles using 2MD Search API across primary and backup endpoints.
-    Primary: https://2md.aiurl.tw/
+    Primary: https://2md.david888.com/
     Backup 1: https://2md.glsoft.ai/
     Backup 2: https://create360.ai/
 

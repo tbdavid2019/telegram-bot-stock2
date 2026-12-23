@@ -29,7 +29,7 @@ AI2_MODEL_PROVIDER = os.getenv("AI2_MODEL_PROVIDER", "Groq")
 AI2_TIMEOUT = float(os.getenv("AI2_TIMEOUT", "180"))
 
 # --- 2MD Web Reader & SERP Search Endpoints (Primary & Backups) ---
-TWOMD_PRIMARY_URL = os.getenv("TWOMD_PRIMARY_URL", "https://2md.aiurl.tw")
+TWOMD_PRIMARY_URL = os.getenv("TWOMD_PRIMARY_URL", "https://2md.david888.com")
 TWOMD_BACKUP1_URL = os.getenv("TWOMD_BACKUP1_URL", "https://2md.glsoft.ai")
 TWOMD_BACKUP2_URL = os.getenv("TWOMD_BACKUP2_URL", "https://create360.ai")
 TWOMD_SEARCH_ENDPOINTS = [

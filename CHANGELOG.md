@@ -2,6 +2,12 @@
 
 All notable changes to the `telegram-bot-stock2` project are documented in this file.
 
+## [2.26.5] - 2026-12-23
+
+### 🐛 修復 StockData 已下架端點與 2MD 主端點切換 (`tools/stockdata_quant.py`, `config.py`)
+- **將 `/api/v1/predictions/xuantie` 遷移至 `/api/v1/predictions/ma-pullback`**：對齊 `stockdata.david888.com` 最新路由規格，避免 404 失敗；新增 `fetch_ma_pullbacks` 並保留 `fetch_xuantie_pullbacks` 向後相容別名。
+- **切換預設 2MD 主端點至 `https://2md.david888.com`**：移除已下架的 `2md.aiurl.tw`，維持 `https://2md.glsoft.ai` 為第一備援。
+
 ## [2.26.4] - 2026-12-20
 
 ### ⚡ 主力對話模型切換為 `auto/gemini-4-hydrogen`
