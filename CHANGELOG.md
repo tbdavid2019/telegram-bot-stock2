@@ -4,8 +4,9 @@ All notable changes to the `telegram-bot-stock2` project are documented in this 
 
 ## [2.26.7] - 2026-12-23
 
-### 🧹 清除 `create360.ai` 舊 2MD 節點 (`config.py`, `tools/polymarket.py`, `.env.example`)
+### 🧹 清除 `create360.ai` 舊 2MD 節點與同步文件 (`config.py`, `tools/polymarket.py`, `.env.example`, `README.md`)
 - 2MD 節點清單統一為 `https://2md.david888.com`（主力）＋ `https://2md.glsoft.ai`（備援），徹底移除 `create360.ai`。
+- 同步更新 [`README.md`](README.md) 之 StockData `ma-pullback`／K 線形態說明與 2MD 雙節點設定範例。
 
 ## [2.26.6] - 2026-12-23
 

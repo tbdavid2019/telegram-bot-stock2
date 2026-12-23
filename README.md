@@ -75,7 +75,7 @@
 ### 7. 🔮 Polymarket 預測市場前瞻情報與總經定價 (`/pm [關鍵字]`)
 - **全球最大預測市場真金白銀定價**：以鏈上資本真實押注機率，克服傳統民調或社交情緒的口水雜訊。
 - **總經黑天鵝、利率政策與科技催化劑**：即時掌握聯準會降息幅度分布、美國經濟衰退機率、關稅政策、大選預期與重大商業科技進展（如 OpenAI 產品發表、IPO 等）。
-- **2MD 專屬代理集群穿透**：全面經由 `2md.david888.com` / `create360.ai` 轉發，100% 避開台灣 ISP DNS 劫持（Sinkhole 182.173.0.181），毫秒級極速回應。
+- **2MD 專屬代理集群穿透**：全面經由 `2md.david888.com` / `2md.glsoft.ai` 轉發，100% 避開台灣 ISP DNS 劫持（Sinkhole 182.173.0.181），毫秒級極速回應。
 - **視覺化進度條與成交量**：輸出百分比進度條（如 `[████░░░░] 45.5%`）、24 小時成交額、流動性深度與原始合約連結。
 - **動態延伸按鈕**：查詢後附帶快捷推薦按鈕（聯準會利率路徑、2026 經濟衰退、AI 科技催化劑、利率傳導鏈）。
 
@@ -307,7 +307,7 @@
 - **時區與午夜邊界防禦 (Midnight Boundary Defense)**：全面導入 IANA 標準時區（`Asia/Taipei` 與 `America/New_York`）與 `tzdata`，修復 `yf.download` 跨日 exclusive 截斷、台股 15:30 盤前籌碼時間閘門與美股盤後財報 UTC 錯位，確保跨日臨界點零數據遺失與零無效請求。
 - **台股官方籌碼**：台灣證交所 (**TWSE T86 / MI_QFIIS**)、櫃買中心 (**TPEX 3itrade**)、`data/cache/institutional/` 磁碟快取
 - **量化與因子模型**：`voidful/us_fddk` (Fama-French 多因子模型、v25 Live Paper 資產配置基準)
-- **888 Stock Quant 核心運算引擎與 Stale 容災降級**：`https://stockdata.david888.com` (Google TimesFM 3.0 基礎模型推論、四維共振飆股篩選、宏觀體制部位指引、玄鐵重劍均線回測、ADMM 權重最佳化、三大法人時序與分點明細、結構化財經日曆)，全面配置 `SingleFlight` 併發收斂與 `get_stale()` 容災平滑降級，上游中斷時自動回傳最後已知有效數據。
+- **888 Stock Quant 核心運算引擎與 Stale 容災降級**：`https://stockdata.david888.com` (Google TimesFM 3.0 基礎模型推論、四維共振飆股篩選、宏觀體制部位指引、季線支撐回調 `ma-pullback`、ADMM 權重最佳化、三大法人時序與分點明細、結構化財經日曆與 TA-Lib 61 種 K 線形態＋長上影爆量偵測)，全面配置 `SingleFlight` 併發收斂與 `get_stale()` 容災平滑降級，上游中斷時自動回傳最後已知有效數據。
 - **全架構離線生存與多級快取體系 (Data Resilience & Offline Fallbacks)**：
   1. **全球七大主流市場官方清冊全量整合 (`tools/stock.py`)（總量突破 32,050 檔）**：
      - **🇹🇼 台股清冊 (`data/tw_stock_registry.json`)**：內建 2,234 檔 TWSE/TPEx 官方股票清冊與中英文全名。
@@ -320,7 +320,7 @@
      - **台北跨日首查觸發更新 (Lazy On-Demand Refresh with Daily Gate)**：以每日 `00:00 (Asia/Taipei)` 為日界線，跨日後當天第一次有人查詢時才發動更新；當天後續查詢全域共用同一份 24h 快取；並發請求透過 `SingleFlight` 合併；若上游異常自動返回上一份資料並標註 `stale: true`。
   2. **三大法人籌碼 (`tools/tw_institutional.py`)**：日度持久化 JSON 落地至 `data/cache/institutional/`，同日請求零網路調用，網路中斷仍可讀取磁碟快取。
   3. **行情數據雙軌容錯 (`tools/tw_stocker.py`)**：TWSE `STOCK_DAY` / TPEx `tradingStock` 即時官方日 K 優先備援，並保留 `voidful/tw_stocker` 歷史封存備援，遇 Yahoo Finance 連線受阻或限流時秒級切換。
-  4. **新聞與情報 (`tools/news.py`)**：三節點容錯集群 (`2md.david888.com` ➔ `2md.glsoft.ai` ➔ `create360.ai`) + Stale-While-Revalidate + Investing.com RSS / Yahoo Finance 備援。
+  4. **新聞與情報 (`tools/news.py`)**：雙節點容錯集群 (`2md.david888.com` ➔ `2md.glsoft.ai`) + Stale-While-Revalidate + Investing.com RSS / Yahoo Finance 備援。
   5. **預測市場機率 (`tools/polymarket.py`)**：2MD 代理集群穿透台灣 ISP DNS 阻斷 + `SingleFlight` + 5 分鐘 TTLCache 本機快取。
   6. **主力籌碼與市場情緒 (`tools/market_intel.py`)**：13F (2h)、Form 4 (30m)、空頭擠壓 (20m) 分級快取 + `SingleFlight` 併發合併。
   7. **檔案解析引擎 (`tools/file_intel.py`)**：100% 本地 CPU 推論（Google Magika ONNX 模型、PyPDF、openpyxl、xlrd），零外部網路相依。
@@ -330,8 +330,7 @@
 - **2MD 財經即時搜尋 (Web Reader & SERP) 與防驚群快取**：
   - **SingleFlight 併發合併與多層級 TTLCache**：內建 `tools/cache_util.py`，阻絕驚群效應 (Thundering Herd)，命中時延遲 0.0001s，具備 Stale-While-Revalidate 容災降級保護。
   - 主力端點：`https://2md.david888.com/` (Timeout 8.5s/12.0s)
-  - 備援 1：`https://2md.glsoft.ai/`
-  - 備援 2：`https://create360.ai/`
+  - 備援端點：`https://2md.glsoft.ai/`
 - **David888 Wiki 發布引擎**：`https://wiki.david888.com` (支援 `claude-canvas` 主題、`[TOC]`、雙架構分享)
 - **AI 對沖基金後端**：`https://hedgeapi.afpicapital.com` (API v2，支援 RFC 8259 嚴格 JSON 規範、16 位 Persona、point-in-time 與可續接回測)
 
@@ -355,10 +354,9 @@ AI2_MODEL_NAME=openai/gpt-oss-20b
 AI2_MODEL_PROVIDER=Groq
 AI2_TIMEOUT=180
 
-# 2MD 搜尋引擎端點 (選填，具備三組自動切換備援)
+# 2MD 搜尋引擎端點 (選填，雙節點自動切換備援)
 TWOMD_PRIMARY_URL=https://2md.david888.com
 TWOMD_BACKUP1_URL=https://2md.glsoft.ai
-TWOMD_BACKUP2_URL=https://create360.ai
 
 # David888 Wiki 發布端點 (選填，預設為 https://wiki.david888.com)
 WIKI_BASE_URL=https://wiki.david888.com
